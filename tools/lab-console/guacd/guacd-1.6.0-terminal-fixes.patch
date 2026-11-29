@@ -1,0 +1,205 @@
+diff --git a/src/terminal/terminal-handlers.c b/src/terminal/terminal-handlers.c
+index cbdf922..0cb78fa 100644
+--- a/src/terminal/terminal-handlers.c
++++ b/src/terminal/terminal-handlers.c
+@@ -708,6 +708,10 @@ int guac_terminal_csi(guac_terminal* term, unsigned char c) {
+     /* Sequence prefix, if any */
+     static char private_mode_character = 0;
+ 
++    /* Whether an intermediate byte (0x20-0x2F, e.g. the '$' of DECRQM or the
++     * space of DECSCUSR) was seen; such sequences are not implemented here */
++    static bool intermediate = false;
++
+     /* Argument building counter and buffer */
+     static int argv_length = 0;
+     static char argv_buffer[256];
+@@ -739,8 +743,19 @@ int guac_terminal_csi(guac_terminal* term, unsigned char c) {
+ 
+         }
+ 
+-        /* Handle CSI functions */ 
+-        switch (c) {
++        /* Sequences with a '<', '=' or '>' prefix (kitty keyboard protocol,
++         * xterm modifyOtherKeys, ...) or with an intermediate byte are not the
++         * plain functions below, so they must not run them: CSI < 1 u would
++         * otherwise restore the cursor. CSI > c (secondary device attributes)
++         * keeps its previous reply. */
++        bool skip_function = intermediate
++            || ((private_mode_character == '<'
++                        || private_mode_character == '='
++                        || private_mode_character == '>')
++                    && c != 'c');
++
++        /* Handle CSI functions */
++        switch (skip_function ? '\0' : c) {
+ 
+             /* @: Insert characters (scroll right) */
+             case '@':
+@@ -1016,12 +1031,17 @@ int guac_terminal_csi(guac_terminal* term, unsigned char c) {
+             /* h: Set Mode (DECSET) */
+             case 'h':
+ 
+-                /* Save cursor for later restoration */
+-                if (argv[0] == GUAC_TERMINAL_DECSET_SAVE_CURSOR
+-                        || argv[0] == GUAC_TERMINAL_DECSET_USE_ALT_BUFFER_AND_SAVE_CURSOR_AND_CLEAR) {
++                /* Save cursor for later restoration (1048 shares the
++                 * ESC 7 slot; 1049 keeps its own, as xterm does) */
++                if (argv[0] == GUAC_TERMINAL_DECSET_SAVE_CURSOR) {
+                     term->saved_cursor_row = term->cursor_row;
+                     term->saved_cursor_col = term->cursor_col;
+                 }
++                else if (argv[0] == GUAC_TERMINAL_DECSET_USE_ALT_BUFFER_AND_SAVE_CURSOR_AND_CLEAR
++                        && term->current_buffer != term->alternate_buffer) {
++                    term->alt_saved_cursor_row = term->cursor_row;
++                    term->alt_saved_cursor_col = term->cursor_col;
++                }
+ 
+                 if (term->current_buffer != term->alternate_buffer) {
+ 
+@@ -1071,6 +1091,11 @@ int guac_terminal_csi(guac_terminal* term, unsigned char c) {
+                         guac_terminal_scrollbar_set_bounds(term->scrollbar,
+                                 -guac_terminal_get_available_scroll(term), 0);
+ 
++                        /* Scroll margins are not per-buffer: drop any region
++                         * the alternate-screen program left behind */
++                        term->scroll_start = 0;
++                        term->scroll_end = term->term_height - 1;
++
+                         /* Redraw normal buffer content */
+                         guac_terminal_redraw_default_layer(term);
+                         
+@@ -1090,12 +1115,16 @@ int guac_terminal_csi(guac_terminal* term, unsigned char c) {
+                 }
+ 
+                 /* Restore previously saved cursor */
+-                if (argv[0] == GUAC_TERMINAL_DECRST_RESTORE_CURSOR
+-                        || argv[0] == GUAC_TERMINAL_DECRST_USE_NORMAL_BUFFER_AND_RESTORE_CURSOR) {
++                if (argv[0] == GUAC_TERMINAL_DECRST_RESTORE_CURSOR) {
+                     guac_terminal_move_cursor(term,
+                             term->saved_cursor_row,
+                             term->saved_cursor_col);
+                 }
++                else if (argv[0] == GUAC_TERMINAL_DECRST_USE_NORMAL_BUFFER_AND_RESTORE_CURSOR) {
++                    guac_terminal_move_cursor(term,
++                            term->alt_saved_cursor_row,
++                            term->alt_saved_cursor_col);
++                }
+ 
+                 /* Look up flag and clear */
+                 flag = __guac_terminal_get_flag(term, argv[0], private_mode_character);
+@@ -1252,15 +1281,18 @@ int guac_terminal_csi(guac_terminal* term, unsigned char c) {
+ 
+             /* Save Cursor */
+             case 's':
+-                term->saved_cursor_row = term->cursor_row;
+-                term->saved_cursor_col = term->cursor_col;
++                if (private_mode_character == 0) {
++                    term->saved_cursor_row = term->cursor_row;
++                    term->saved_cursor_col = term->cursor_col;
++                }
+                 break;
+ 
+             /* Restore Cursor */
+             case 'u':
+-                guac_terminal_move_cursor(term,
+-                        term->saved_cursor_row,
+-                        term->saved_cursor_col);
++                if (private_mode_character == 0)
++                    guac_terminal_move_cursor(term,
++                            term->saved_cursor_row,
++                            term->saved_cursor_col);
+                 break;
+ 
+             /* Warn of unhandled codes */
+@@ -1286,8 +1318,9 @@ int guac_terminal_csi(guac_terminal* term, unsigned char c) {
+             for (i=0; i<argc; i++)
+                 argv[i] = 0;
+ 
+-            /* Reset private mode character */
++            /* Reset private mode character and intermediate flag */
+             private_mode_character = 0;
++            intermediate = false;
+ 
+             /* Reset argument counters */
+             argc = 0;
+@@ -1300,6 +1333,10 @@ int guac_terminal_csi(guac_terminal* term, unsigned char c) {
+     else if (c >= 0x3A && c <= 0x3F && private_mode_character == 0)
+         private_mode_character = c;
+ 
++    /* Remember intermediate bytes */
++    else if (c >= 0x20 && c <= 0x2F)
++        intermediate = true;
++
+     return 0;
+ 
+ }
+@@ -1560,6 +1597,21 @@ int guac_terminal_xterm_palette(guac_terminal* term, unsigned char c) {
+ 
+ }
+ 
++/**
++ * Swallows the payload of an OSC sequence this terminal does not implement
++ * (OSC 7 working directory, OSC 10/11 colour queries, application-private
++ * codes such as OSC 7501, ...) up to its terminator, so none of it is printed.
++ */
++static int guac_terminal_osc_ignore(guac_terminal* term, unsigned char c) {
++
++    /* Stop on ECMA-48 ST (String Terminator) or BEL */
++    if (c == 0x9C || c == 0x5C || c == 0x07)
++        term->char_handler = guac_terminal_echo;
++
++    return 0;
++
++}
++
+ int guac_terminal_osc(guac_terminal* term, unsigned char c) {
+ 
+     static int operation = 0;
+@@ -1599,6 +1651,10 @@ int guac_terminal_osc(guac_terminal* term, unsigned char c) {
+         else if (operation == 4)
+             term->char_handler = guac_terminal_xterm_palette;
+ 
++        /* Anything else: discard the payload instead of printing it */
++        else
++            term->char_handler = guac_terminal_osc_ignore;
++
+         /* Reset parameter for next OSC */
+         operation = 0;
+ 
+diff --git a/src/terminal/terminal.c b/src/terminal/terminal.c
+index 466baa5..ec5d2ad 100644
+--- a/src/terminal/terminal.c
++++ b/src/terminal/terminal.c
+@@ -127,6 +127,7 @@ void guac_terminal_reset(guac_terminal* term) {
+     /* Reset cursor location */
+     term->cursor_row = term->visible_cursor_row = term->saved_cursor_row = 0;
+     term->cursor_col = term->visible_cursor_col = term->saved_cursor_col = 0;
++    term->alt_saved_cursor_row = term->alt_saved_cursor_col = 0;
+     term->cursor_visible = true;
+ 
+     /* Clear scrollback, buffer, and scroll region */
+diff --git a/src/terminal/terminal/terminal-priv.h b/src/terminal/terminal/terminal-priv.h
+index 52462ce..b7fce99 100644
+--- a/src/terminal/terminal/terminal-priv.h
++++ b/src/terminal/terminal/terminal-priv.h
+@@ -275,6 +275,20 @@ struct guac_terminal {
+      */
+     int saved_cursor_col;
+ 
++    /**
++     * The row of the cursor saved when entering the alternate buffer via
++     * DECSET 1049. Kept apart from the ESC 7 slot (as xterm does), so a
++     * program that saves the cursor inside the alternate screen cannot
++     * change where the cursor lands when it returns to the normal buffer.
++     */
++    int alt_saved_cursor_row;
++
++    /**
++     * The column of the cursor saved when entering the alternate buffer via
++     * DECSET 1049. See alt_saved_cursor_row.
++     */
++    int alt_saved_cursor_col;
++
+     /**
+      * The attributes which will be applied to future characters.
+      */
