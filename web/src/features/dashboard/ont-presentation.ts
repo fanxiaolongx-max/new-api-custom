@@ -528,7 +528,15 @@ export function ontFieldValue(
     if (/^\d+$/.test(value)) return t('Mode code {{value}}', { value })
   }
   if (key === 'speed' && /^[0-9]$/.test(value)) {
-    return t('Speed code {{value}}', { value })
+    const speedLabels: Record<string, string> = {
+      '0': '10 Mbps',
+      '1': '100 Mbps',
+      '2': '1000 Mbps',
+      '3': '2.5 Gbps',
+      '4': '10 Gbps',
+      '6': '5 Gbps',
+    }
+    return speedLabels[value] ?? t('Speed code {{value}}', { value })
   }
   if (key === 'lastconnectionerror' && /^(error_none|none|0)$/i.test(value)) {
     return t('No error')

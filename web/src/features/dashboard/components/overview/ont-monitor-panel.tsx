@@ -49,6 +49,7 @@ import { cn } from '@/lib/utils'
 import { ONTCharts } from './ont-charts'
 import { ONTError } from './ont-error'
 import { ONTEventFeed } from './ont-event-feed'
+import { ONTFeatureHub } from './ont-feature-hub'
 import { ONTFieldGrid } from './ont-field-grid'
 import { ONTMetricCards } from './ont-metric-cards'
 import { ONTSettings } from './ont-settings'
@@ -302,6 +303,9 @@ export function ONTMonitorPanel() {
               />
               <ONTEventFeed events={history.data?.events ?? []} />
             </section>
+            {(data.config.enabled || Boolean(data.features)) && (
+              <ONTFeatureHub overview={data} />
+            )}
             <section
               aria-label={t('Device configuration')}
               className='space-y-4 border-t pt-5'

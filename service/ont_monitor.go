@@ -69,20 +69,22 @@ type ONTPage struct {
 }
 
 type ONTOverview struct {
-	Config       ONTConfig `json:"config"`
-	State        string    `json:"state"`
-	Error        string    `json:"error,omitempty"`
-	LastAttempt  int64     `json:"last_attempt"`
-	LastSuccess  int64     `json:"last_success"`
-	NextPoll     int64     `json:"next_poll"`
-	Pages        []ONTPage `json:"pages"`
-	Failures     []ONTPage `json:"failures,omitempty"`
-	Current      *ONTPoint `json:"current,omitempty"`
-	HistoryError bool      `json:"history_error"`
+	Config       ONTConfig    `json:"config"`
+	State        string       `json:"state"`
+	Error        string       `json:"error,omitempty"`
+	LastAttempt  int64        `json:"last_attempt"`
+	LastSuccess  int64        `json:"last_success"`
+	NextPoll     int64        `json:"next_poll"`
+	Pages        []ONTPage    `json:"pages"`
+	Features     *ONTFeatures `json:"features,omitempty"`
+	Failures     []ONTPage    `json:"failures,omitempty"`
+	Current      *ONTPoint    `json:"current,omitempty"`
+	HistoryError bool         `json:"history_error"`
 }
 
 type ontMonitor struct {
 	mu       sync.Mutex
+	opMu     sync.Mutex
 	config   ontStoredConfig
 	loaded   bool
 	client   *ontClient
@@ -199,6 +201,11 @@ func (m *ontMonitor) loadLocked() error {
 				return err
 			}
 			m.view.Pages, m.view.LastSuccess = saved.Pages, saved.LastSuccess
+			if saved.Features != nil {
+				m.view.Features = saved.Features
+			} else {
+				m.view.Features = buildONTFeaturesFromPages(saved.Pages, saved.LastSuccess)
+			}
 		}
 		last, err := model.GetONTLastObservation(target)
 		if err != nil {
@@ -325,6 +332,8 @@ func StartONTMonitor() {
 }
 
 func (m *ontMonitor) poll() {
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
 	m.mu.Lock()
 	if err := m.loadLocked(); err != nil {
 		m.mu.Unlock()
@@ -342,7 +351,7 @@ func (m *ontMonitor) poll() {
 	m.view.State, m.view.LastAttempt = "collecting", time.Now().Unix()
 	m.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	pages, code := client.collect(ctx)
+	pages, features, code := client.collectWithFeatures(ctx)
 	cancel()
 	m.mu.Lock()
 	m.view.State, m.view.Error = "error", code
@@ -369,6 +378,9 @@ func (m *ontMonitor) poll() {
 		}
 		if usable || m.view.LastSuccess == 0 {
 			m.view.Pages = pages
+			if features != nil {
+				m.view.Features = features
+			}
 		} else {
 			// Keep the actual last successful snapshot, while exposing the latest
 			// per-page failures separately rather than replacing data with blanks.
@@ -383,7 +395,7 @@ func (m *ontMonitor) poll() {
 	var snapshot *model.ONTSnapshot
 	if point.Collected {
 		var data []byte
-		data, err = common.Marshal(ontSavedSnapshot{Pages: m.view.Pages, LastSuccess: m.view.LastSuccess})
+		data, err = common.Marshal(ontSavedSnapshot{Pages: m.view.Pages, Features: m.view.Features, LastSuccess: m.view.LastSuccess})
 		if err == nil {
 			snapshot = &model.ONTSnapshot{Target: target, Timestamp: point.Timestamp, Payload: string(data)}
 		}

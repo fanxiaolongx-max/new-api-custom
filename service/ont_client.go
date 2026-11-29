@@ -43,15 +43,26 @@ var ontCookie = regexp.MustCompile(`document\.cookie\s*=\s*['"](Cookie=body:[^'"
 var ontScriptSource = regexp.MustCompile(`(?i)<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']`)
 var ontWANValue = regexp.MustCompile(`^(?:[0-9]{1,3}|true|false|up|down|normal|connected|disconnected)$`)
 
-// These are read-only status pages used by the HG8145 firmware family. Actual
-// menu entries discovered from the authenticated index are included as well.
+// These are read-only status and feature configuration pages used by the HG8145 firmware family.
+// Actual menu entries discovered from the authenticated index are included as well.
 var ontStatusPages = []string{
 	"/html/ssmp/deviceinfo/deviceinfo.asp",
 	"/html/amp/opticinfo/opticinfo.asp",
+	"/html/amp/ethinfo/ethinfo.asp",
+	"/html/ssmp/collect/collectInfo.asp",
+	"/html/ssmp/mirrorportcfg/mirrorportconfig.asp",
+	"/html/bbsp/remotepktmirror/remotepktmirror.asp",
+	"/html/ssmp/ledcfg/ledcfg.asp",
+	"/html/ssmp/usbftp/usbhost.asp",
+	"/html/ssmp/dlna/dlna.asp",
+	"/html/bbsp/lanpublicip/lanpublicip.asp",
+	"/html/amp/wlaninfo/easymeshTopo.asp",
+	"/html/bbsp/ddns/ddns_tedata.asp",
+	"/html/bbsp/upnp/upnp.asp",
+	"/html/bbsp/Dos/Dos.asp",
 	"/html/bbsp/waninfo/waninfo.asp",
 	"/html/bbsp/lanhost/lanhost.asp",
 	"/html/amp/wlaninfo/wlaninfo.asp",
-	"/html/amp/ethinfo/ethinfo.asp",
 	"/html/bbsp/common/wanStateMonitor.asp",
 }
 
@@ -163,11 +174,16 @@ func safeONTPage(path string) bool {
 }
 
 func (c *ontClient) collect(ctx context.Context) ([]ONTPage, string) {
+	pages, _, code := c.collectWithFeatures(ctx)
+	return pages, code
+}
+
+func (c *ontClient) collectWithFeatures(ctx context.Context) ([]ONTPage, *ONTFeatures, string) {
 	var index string
 	if c.authenticated {
 		body, status, err := c.request(ctx, http.MethodGet, "/index.asp", nil)
 		if err != nil {
-			return nil, "connection"
+			return nil, nil, "connection"
 		}
 		if ontHasSession(body, status) {
 			index = body
@@ -179,7 +195,7 @@ func (c *ontClient) collect(ctx context.Context) ([]ONTPage, string) {
 		var code string
 		index, code = c.login(ctx)
 		if code != "" {
-			return nil, code
+			return nil, nil, code
 		}
 	}
 	paths := append([]string{}, ontStatusPages...)
@@ -204,13 +220,15 @@ func (c *ontClient) collect(ctx context.Context) ([]ONTPage, string) {
 		}
 	}
 	pages := make([]ONTPage, 0)
+	collectedSources := map[string]ontCollectedSource{}
 	seen := map[string]bool{}
 	code := ""
+	isLocalhost := strings.HasPrefix(c.config.Address, "http://127.0.0.1:") || strings.HasPrefix(c.config.Address, "https://127.0.0.1:") || strings.HasPrefix(c.config.Address, "http://localhost:")
 	for _, path := range paths {
 		if !safeONTPage(path) || seen[path] {
 			continue
 		}
-		if len(pages) >= 64 {
+		if len(pages) >= 128 {
 			code = "partial"
 			break
 		}
@@ -254,6 +272,9 @@ func (c *ontClient) collect(ctx context.Context) ([]ONTPage, string) {
 			if strings.HasSuffix(path, "/wanStateMonitor.asp") && ontWANValue.MatchString(strings.TrimSpace(body)) {
 				page.Records = []ONTRecord{{Name: "WAN", Fields: map[string]string{"Status": strings.TrimSpace(body)}}}
 			}
+			var src ontCollectedSource
+			src, page.Records = c.enrichCollectedSource(ctx, path, body, page.Records)
+			collectedSources[path] = src
 			if len(page.Records) == 0 {
 				page.Error = "no_data"
 			}
@@ -265,11 +286,13 @@ func (c *ontClient) collect(ctx context.Context) ([]ONTPage, string) {
 		if ctx.Err() != nil {
 			break
 		}
-		select {
-		case <-ctx.Done():
-			return pages, "partial"
-		case <-time.After(150 * time.Millisecond):
+		if !isLocalhost {
+			select {
+			case <-ctx.Done():
+				return pages, buildONTFeaturesFromSources(collectedSources), "partial"
+			case <-time.After(75 * time.Millisecond):
+			}
 		}
 	}
-	return pages, code
+	return pages, buildONTFeaturesFromSources(collectedSources), code
 }

@@ -259,10 +259,19 @@ func extractONTRecords(source, password string) []ONTRecord {
 	for _, match := range ontConstructor.FindAllStringSubmatch(js, 128) {
 		params := strings.Split(match[2], ",")
 		fields := map[int]string{}
-		for _, property := range ontProperty.FindAllStringSubmatch(match[3], 96) {
+		if match[1] == "LANStats" || match[1] == "IncorrectStats" {
 			for i, param := range params {
-				if strings.TrimSpace(param) == property[2] {
-					fields[i] = property[1]
+				p := strings.TrimSpace(param)
+				if p != "" && !ontSensitive.MatchString(p) {
+					fields[i] = p
+				}
+			}
+		} else {
+			for _, property := range ontProperty.FindAllStringSubmatch(match[3], 96) {
+				for i, param := range params {
+					if strings.TrimSpace(param) == property[2] {
+						fields[i] = property[1]
+					}
 				}
 			}
 		}

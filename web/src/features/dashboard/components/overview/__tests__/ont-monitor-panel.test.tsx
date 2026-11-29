@@ -35,12 +35,17 @@ const { getONTOverview, getONTHistory, saveONTConfig, refreshONT } = vi.hoisted(
     refreshONT: vi.fn(),
   })
 )
-vi.mock('@/features/dashboard/ont-api', () => ({
-  getONTOverview,
-  getONTHistory,
-  saveONTConfig,
-  refreshONT,
-}))
+vi.mock('@/features/dashboard/ont-api', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@/features/dashboard/ont-api')>()
+  return {
+    ...actual,
+    getONTOverview,
+    getONTHistory,
+    saveONTConfig,
+    refreshONT,
+  }
+})
 
 const disabled: ONTOverview = {
   config: {

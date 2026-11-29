@@ -119,6 +119,16 @@ func GetONTMonitorSecret() (string, error) {
 	return option.Value, err
 }
 
+func SaveONTSnapshot(snapshot *ONTSnapshot) error {
+	if DB == nil || snapshot == nil {
+		return nil
+	}
+	return DB.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "target"}},
+		DoUpdates: clause.AssignmentColumns([]string{"timestamp", "payload"}),
+	}).Create(snapshot).Error
+}
+
 func SaveONTMonitorSecret(value string) error {
 	return DB.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "key"}},

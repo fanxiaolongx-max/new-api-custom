@@ -93,8 +93,9 @@ type ONTHistory struct {
 }
 
 type ontSavedSnapshot struct {
-	Pages       []ONTPage `json:"pages"`
-	LastSuccess int64     `json:"last_success"`
+	Pages       []ONTPage    `json:"pages"`
+	Features    *ONTFeatures `json:"features,omitempty"`
+	LastSuccess int64        `json:"last_success"`
 }
 
 var ontFieldPunctuation = regexp.MustCompile(`[^a-z0-9]`)
