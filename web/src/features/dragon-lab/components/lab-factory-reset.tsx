@@ -51,6 +51,7 @@ export function LabFactoryReset({
   })
   const itemLabels = {
     sw1: t('SW1 iBMC port'),
+    swm2: t('SW2 iBMC port'),
     ibmc: t('iBMC address'),
     bond: t('Bond count'),
     selinux: 'SELinux',

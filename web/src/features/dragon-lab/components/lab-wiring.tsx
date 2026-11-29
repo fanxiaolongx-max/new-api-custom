@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { LabConfig, LabLinkID, LabLinkStatus } from '../api'
-import { LAB_LINKS, LAB_NODES } from '../topology'
+import { CANVAS_HEIGHT, CANVAS_WIDTH, LAB_LINKS, LAB_NODES } from '../topology'
 
 export function LabWiring(props: {
   config?: LabConfig
@@ -15,17 +15,17 @@ export function LabWiring(props: {
   onEdit?: () => void
 }) {
   const { t } = useTranslation()
+  // A guest's own links (its iBMC, bond and SOL) come from its status; the
+  // shared management and installation links from the lab-wide one.
   const sample = (id: LabLinkID) =>
-    props.instanceStatus && id !== 'pc-sw1' && id !== 'pc-sw2'
-      ? props.instanceStatus
-      : props.status
+    props.instanceStatus?.links[id] ? props.instanceStatus : props.status
   const stale = (status?: LabLinkStatus) =>
     !status || status.stale || Date.now() / 1000 - status.updated > 45
   return (
     <>
       <svg
         className='lab-wires'
-        viewBox='0 0 1440 740'
+        viewBox={`0 0 ${CANVAS_WIDTH} ${CANVAS_HEIGHT}`}
         preserveAspectRatio='none'
         aria-hidden='true'
       >
@@ -60,7 +60,10 @@ export function LabWiring(props: {
             type='button'
             key={link.id}
             className={`lab-link-label lab-link-label-${link.kind}`}
-            style={{ left: `${link.x / 14.4}%`, top: `${link.y / 7.4}%` }}
+            style={{
+              left: `${(link.x / CANVAS_WIDTH) * 100}%`,
+              top: `${(link.y / CANVAS_HEIGHT) * 100}%`,
+            }}
             onClick={() =>
               props.onSelect(props.selected === link.id ? null : link.id)
             }
@@ -107,7 +110,10 @@ export function LabWiring(props: {
               <span
                 key={`${link.id}-${endpointID}`}
                 className={`lab-port-dot is-${state}`}
-                style={{ left: `${x / 14.4}%`, top: `${y / 7.4}%` }}
+                style={{
+                  left: `${(x / CANVAS_WIDTH) * 100}%`,
+                  top: `${(y / CANVAS_HEIGHT) * 100}%`,
+                }}
                 title={`${label} · ${t(PORT_STATE_KEYS[state])}\n${detail}`}
                 role='img'
                 aria-label={`${label}: ${t(PORT_STATE_KEYS[state])}`}
@@ -172,7 +178,7 @@ function LinkPopover(props: {
       document.removeEventListener('pointerdown', down)
     }
   }, [onClose])
-  const [from, to] = link.id.split('-')
+  const [from, to] = link.between
   const ids = status?.links[link.id]
   const ends = [
     {
@@ -191,14 +197,17 @@ function LinkPopover(props: {
   const age = status
     ? Math.max(0, Math.round(Date.now() / 1000 - status.updated))
     : null
-  const below = link.y < 300
+  const below = link.y < CANVAS_HEIGHT * 0.4
   return (
     <section
       ref={ref}
       role='region'
       aria-label={t('Selected link')}
       className={`lab-link-popover lab-link-popover-${link.kind} ${below ? 'is-below' : 'is-above'}`}
-      style={{ left: `${link.x / 14.4}%`, top: `${link.y / 7.4}%` }}
+      style={{
+        left: `${(link.x / CANVAS_WIDTH) * 100}%`,
+        top: `${(link.y / CANVAS_HEIGHT) * 100}%`,
+      }}
     >
       <header>
         <strong>{t(link.title)}</strong>

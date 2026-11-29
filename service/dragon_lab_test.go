@@ -1,6 +1,7 @@
 package service
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,8 +11,8 @@ import (
 func TestDragonLabDefaultsKeepDevicePlansSeparateFromConsoleBindings(t *testing.T) {
 	config := DefaultDragonLabConfig()
 	require.NoError(t, ValidateDragonLabConfig(config))
-	assert.Len(t, config.Nodes, 5)
-	assert.Len(t, config.Links, 6)
+	assert.Len(t, config.Nodes, 7)
+	assert.Len(t, config.Links, 9)
 	for _, node := range config.Nodes {
 		if node.ID == "sw2" {
 			assert.Equal(t, "remote", node.ConsoleMode)
@@ -48,6 +49,32 @@ func TestDragonLabRejectsInvalidConsoleBindingsAndDuplicateNodes(t *testing.T) {
 		})
 	}
 }
+func TestDragonLabAcceptsSavedTopologyWithoutMLAGDevicesAndFillsThem(t *testing.T) {
+	saved := DefaultDragonLabConfig()
+	saved.Nodes = slices.DeleteFunc(saved.Nodes, func(n DragonLabNode) bool { return n.ID == "swm2" || n.ID == "eor" })
+	saved.Links = slices.DeleteFunc(saved.Links, func(l DragonLabLink) bool {
+		return l.ID == "pc-swm2" || l.ID == "swm2-ibmc" || l.ID == "pc-eor"
+	})
+	require.NoError(t, ValidateDragonLabConfig(saved))
+	saved.Nodes[0].Address = "10.0.0.9"
+
+	filled := withOptionalDefaults(saved)
+	require.NoError(t, ValidateDragonLabConfig(filled))
+	assert.Len(t, filled.Nodes, 7)
+	assert.Len(t, filled.Links, 9)
+	assert.Equal(t, "10.0.0.9", filled.Nodes[0].Address)
+}
+
+func TestDragonLabRequiresBaseDevices(t *testing.T) {
+	config := DefaultDragonLabConfig()
+	config.Nodes = slices.DeleteFunc(config.Nodes, func(n DragonLabNode) bool { return n.ID == "sw1" })
+	require.Error(t, ValidateDragonLabConfig(config))
+
+	config = DefaultDragonLabConfig()
+	config.Links = slices.DeleteFunc(config.Links, func(l DragonLabLink) bool { return l.ID == "sw1-ibmc" })
+	require.Error(t, ValidateDragonLabConfig(config))
+}
+
 func TestDragonLabPermitsFutureRegisteredConsolesWithoutChangingTopology(t *testing.T) {
 	config := DefaultDragonLabConfig()
 	for i := range config.Nodes {

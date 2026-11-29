@@ -139,13 +139,8 @@
 }
 .lab-canvas {
   min-width: 1160px;
-  height: 740px;
+  height: 1000px;
   position: relative;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: 300px 300px;
-  column-gap: 8.333333%;
-  row-gap: 120px;
   background-image: radial-gradient(var(--border) 1px, transparent 1px);
   background-size: 18px 18px;
   border-radius: 12px;
@@ -442,6 +437,7 @@
   background: var(--muted);
 }
 .lab-node {
+  position: absolute;
   border: 1px solid var(--border);
   background: var(--card);
   border-radius: 12px;
@@ -668,9 +664,12 @@
   font-size: 12px;
 }
 .lab-readiness {
-  grid-column: 1;
-  grid-row: 2;
-  align-self: start;
+  /* READINESS_BOX in topology.ts: below the PC card, left of the installation wire. */
+  position: absolute;
+  left: 0;
+  top: 42%;
+  width: 27.0833%;
+  height: 58%;
   padding: 16px 18px 0 8px;
   z-index: 1;
 }
@@ -953,6 +952,47 @@
   padding: 76px 20px 12px;
   overflow: hidden;
 }
+/* With a mouse, the site header slides away on Dragon Lab and returns while the
+   pointer is on the top edge (or keyboard focus is inside it). */
+@media (hover: hover) and (pointer: fine) {
+  .lab-fit-screen {
+    padding-top: 14px;
+  }
+  div:has(> .lab-fit-screen) > header {
+    opacity: 0;
+    transform: translateY(calc(-100% + 8px));
+    transition:
+      transform 0.25s ease 0.35s,
+      opacity 0.25s ease 0.35s;
+  }
+  div:has(> .lab-fit-screen) > header:hover,
+  div:has(> .lab-fit-screen) > header:focus-within {
+    opacity: 1;
+    transform: none;
+    transition-delay: 0s;
+  }
+  /* A narrow bar in the gap between the lab title (left) and its toolbar (right). */
+  div:has(> .lab-fit-screen) > header > div {
+    max-width: 36rem;
+    margin-left: max(230px, calc(50% - 457px));
+    margin-right: auto;
+    padding: 6px 0 0;
+  }
+  div:has(> .lab-fit-screen) > header nav {
+    height: 44px;
+    padding: 0 6px 0 14px;
+    border-radius: 14px;
+    background: color-mix(in oklab, var(--background) 82%, transparent);
+    box-shadow:
+      0 0 0 0.5px var(--border),
+      0 4px 18px -8px #0006;
+    backdrop-filter: blur(16px);
+  }
+  div:has(> .lab-fit-screen) > header nav a,
+  div:has(> .lab-fit-screen) > header nav span {
+    white-space: nowrap;
+  }
+}
 .lab-fit-screen .lab-content {
   height: 100%;
   width: 100%;
@@ -1081,9 +1121,12 @@
 }
 .lab-fit-screen .lab-canvas {
   height: 100%;
-  min-width: 900px;
-  grid-template-rows: 44% 44%;
-  row-gap: 12%;
+  min-height: 560px;
+  min-width: 1000px;
+}
+/* Small cards: the footer only repeats what the header already says. */
+.lab-fit-screen .lab-node:not(.is-expanded) .lab-node-footer {
+  display: none;
 }
 .lab-fit-screen .lab-node {
   min-height: 0;
@@ -1112,7 +1155,6 @@
 }
 .lab-fit-screen .lab-readiness {
   padding: 8px 14px 0 6px;
-  align-self: stretch;
   min-height: 0;
   overflow: auto;
 }

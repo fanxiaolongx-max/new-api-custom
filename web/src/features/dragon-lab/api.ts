@@ -1,6 +1,6 @@
 import { api } from '@/lib/api'
 
-export type LabNodeID = 'pc' | 'sw1' | 'sw2' | 'ibmc' | 'os'
+export type LabNodeID = 'pc' | 'sw1' | 'sw2' | 'ibmc' | 'os' | 'swm2' | 'eor'
 export type LabLinkID =
   | 'pc-sw1'
   | 'sw1-ibmc'
@@ -8,6 +8,9 @@ export type LabLinkID =
   | 'sw2-os-a'
   | 'sw2-os-b'
   | 'ibmc-os'
+  | 'pc-swm2'
+  | 'swm2-ibmc'
+  | 'pc-eor'
 export interface LabNodeConfig {
   id: LabNodeID
   address: string

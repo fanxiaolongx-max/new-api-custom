@@ -6350,6 +6350,15 @@
     "Enter your capture PC IP in Destination IP first": "Enter your capture PC IP in Destination IP first",
     "Status error ({{err}})": "Status error ({{err}})",
     "Counter active": "Counter active",
-    "This firmware hides web coredump download (CoreDumpdisplayFlag=0). You can monitor captured bytes here, while Hardware Port Mirror or Remote Mirror is recommended for Wireshark.": "This firmware hides web coredump download (CoreDumpdisplayFlag=0). You can monitor captured bytes here, while Hardware Port Mirror or Remote Mirror is recommended for Wireshark."
+    "This firmware hides web coredump download (CoreDumpdisplayFlag=0). You can monitor captured bytes here, while Hardware Port Mirror or Remote Mirror is recommended for Wireshark.": "This firmware hides web coredump download (CoreDumpdisplayFlag=0). You can monitor captured bytes here, while Hardware Port Mirror or Remote Mirror is recommended for Wireshark.",
+    "SW3 · business switch": "SW3 · business switch",
+    "SW2 · management switch": "SW2 · management switch",
+    "EOR · aggregation switch": "EOR · aggregation switch",
+    "SW2 Access VLAN": "SW2 Access VLAN",
+    "SW2 iBMC port": "SW2 iBMC port",
+    "Uplink to SW1": "Uplink to SW1",
+    "Uplink to SW2": "Uplink to SW2",
+    "eNSP · S5700 · M-LAG peer": "eNSP · S5700 · M-LAG peer",
+    "eNSP · S5700 · pass-through": "eNSP · S5700 · pass-through"
   }
 }

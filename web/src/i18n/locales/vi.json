@@ -6350,6 +6350,15 @@
     "Enter your capture PC IP in Destination IP first": "Vui lòng nhập IP máy tính nhận gói trước",
     "Status error ({{err}})": "Lỗi trạng thái ({{err}})",
     "Counter active": "Bộ đếm hoạt động",
-    "This firmware hides web coredump download (CoreDumpdisplayFlag=0). You can monitor captured bytes here, while Hardware Port Mirror or Remote Mirror is recommended for Wireshark.": "Firmware này ẩn nút tải tệp trên web (CoreDumpdisplayFlag=0). Bạn vẫn xem được số byte bắt được, nhưng nên dùng Phản chiếu cổng phần cứng hoặc Từ xa cho Wireshark."
+    "This firmware hides web coredump download (CoreDumpdisplayFlag=0). You can monitor captured bytes here, while Hardware Port Mirror or Remote Mirror is recommended for Wireshark.": "Firmware này ẩn nút tải tệp trên web (CoreDumpdisplayFlag=0). Bạn vẫn xem được số byte bắt được, nhưng nên dùng Phản chiếu cổng phần cứng hoặc Từ xa cho Wireshark.",
+    "SW3 · business switch": "SW3 · switch nghiệp vụ",
+    "SW2 · management switch": "SW2 · switch quản lý",
+    "EOR · aggregation switch": "EOR · switch tổng hợp",
+    "SW2 Access VLAN": "VLAN Access của SW2",
+    "SW2 iBMC port": "Cổng iBMC trên SW2",
+    "Uplink to SW1": "Uplink tới SW1",
+    "Uplink to SW2": "Uplink tới SW2",
+    "eNSP · S5700 · M-LAG peer": "eNSP · S5700 · cặp M-LAG",
+    "eNSP · S5700 · pass-through": "eNSP · S5700 · chuyển tiếp"
   }
 }

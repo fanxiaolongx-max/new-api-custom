@@ -6350,6 +6350,15 @@
     "Enter your capture PC IP in Destination IP first": "Сначала укажите IP-адрес ПК для захвата",
     "Status error ({{err}})": "Ошибка статуса ({{err}})",
     "Counter active": "Счётчик активен",
-    "This firmware hides web coredump download (CoreDumpdisplayFlag=0). You can monitor captured bytes here, while Hardware Port Mirror or Remote Mirror is recommended for Wireshark.": "Эта прошивка скрывает веб-скачивание дампа (CoreDumpdisplayFlag=0). Здесь виден счётчик байтов, а для Wireshark лучше использовать аппаратное или удалённое зеркалирование."
+    "This firmware hides web coredump download (CoreDumpdisplayFlag=0). You can monitor captured bytes here, while Hardware Port Mirror or Remote Mirror is recommended for Wireshark.": "Эта прошивка скрывает веб-скачивание дампа (CoreDumpdisplayFlag=0). Здесь виден счётчик байтов, а для Wireshark лучше использовать аппаратное или удалённое зеркалирование.",
+    "SW3 · business switch": "SW3 · коммутатор бизнес-сети",
+    "SW2 · management switch": "SW2 · коммутатор управления",
+    "EOR · aggregation switch": "EOR · коммутатор агрегации",
+    "SW2 Access VLAN": "Access VLAN на SW2",
+    "SW2 iBMC port": "Порт iBMC на SW2",
+    "Uplink to SW1": "Аплинк к SW1",
+    "Uplink to SW2": "Аплинк к SW2",
+    "eNSP · S5700 · M-LAG peer": "eNSP · S5700 · пара M-LAG",
+    "eNSP · S5700 · pass-through": "eNSP · S5700 · транзит"
   }
 }

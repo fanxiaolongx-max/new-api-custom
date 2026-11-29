@@ -6350,6 +6350,15 @@
     "Enter your capture PC IP in Destination IP first": "请先在「抓包电脑 IP」中填写接收包的电脑内网 IP",
     "Status error ({{err}})": "状态异常 ({{err}})",
     "Counter active": "计数接口正常",
-    "This firmware hides web coredump download (CoreDumpdisplayFlag=0). You can monitor captured bytes here, while Hardware Port Mirror or Remote Mirror is recommended for Wireshark.": "说明：当前固件隐藏了网页直接下载抓包文件入口（CoreDumpdisplayFlag=0），此处仅可查看抓包计时与字节计数；若要用 Wireshark 看具体报文，建议使用「硬件端口镜像」或「远程流镜像」。"
+    "This firmware hides web coredump download (CoreDumpdisplayFlag=0). You can monitor captured bytes here, while Hardware Port Mirror or Remote Mirror is recommended for Wireshark.": "说明：当前固件隐藏了网页直接下载抓包文件入口（CoreDumpdisplayFlag=0），此处仅可查看抓包计时与字节计数；若要用 Wireshark 看具体报文，建议使用「硬件端口镜像」或「远程流镜像」。",
+    "SW3 · business switch": "SW3 · 业务交换机",
+    "SW2 · management switch": "SW2 · 管理交换机",
+    "EOR · aggregation switch": "EOR · 汇聚交换机",
+    "SW2 Access VLAN": "SW2 Access VLAN",
+    "SW2 iBMC port": "SW2 iBMC 端口",
+    "Uplink to SW1": "EOR 上联 SW1",
+    "Uplink to SW2": "EOR 上联 SW2",
+    "eNSP · S5700 · M-LAG peer": "eNSP · S5700 · M-LAG 对端",
+    "eNSP · S5700 · pass-through": "eNSP · S5700 · 透传"
   }
 }

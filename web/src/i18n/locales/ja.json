@@ -6350,6 +6350,15 @@
     "Enter your capture PC IP in Destination IP first": "先にキャプチャ PC の宛先 IP を入力してください",
     "Status error ({{err}})": "ステータスエラー ({{err}})",
     "Counter active": "カウンター有効",
-    "This firmware hides web coredump download (CoreDumpdisplayFlag=0). You can monitor captured bytes here, while Hardware Port Mirror or Remote Mirror is recommended for Wireshark.": "このファームウェアは Web ダウンロードを非表示にしています（CoreDumpdisplayFlag=0）。バイト数確認は可能ですが、Wireshark 解析にはハードウェアポートミラーまたはリモートミラーを推奨します。"
+    "This firmware hides web coredump download (CoreDumpdisplayFlag=0). You can monitor captured bytes here, while Hardware Port Mirror or Remote Mirror is recommended for Wireshark.": "このファームウェアは Web ダウンロードを非表示にしています（CoreDumpdisplayFlag=0）。バイト数確認は可能ですが、Wireshark 解析にはハードウェアポートミラーまたはリモートミラーを推奨します。",
+    "SW3 · business switch": "SW3 · 業務スイッチ",
+    "SW2 · management switch": "SW2 · 管理スイッチ",
+    "EOR · aggregation switch": "EOR · 集約スイッチ",
+    "SW2 Access VLAN": "SW2 Access VLAN",
+    "SW2 iBMC port": "SW2 iBMC ポート",
+    "Uplink to SW1": "SW1 へのアップリンク",
+    "Uplink to SW2": "SW2 へのアップリンク",
+    "eNSP · S5700 · M-LAG peer": "eNSP · S5700 · M-LAG ピア",
+    "eNSP · S5700 · pass-through": "eNSP · S5700 · パススルー"
   }
 }
