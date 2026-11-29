@@ -28,11 +28,76 @@ class WorkspaceInventoryTest(unittest.TestCase):
                 ("openEuler", "DragonLab-Node-02", "Ubuntu-Test"),
             )
 
+    def test_only_vm_processes_older_than_the_running_vboxsvc_are_orphans(self):
+        def stat(pid, name, parent, started):
+            return f"{pid} ({name}) S {parent} " + " ".join(["0"] * 17) + f" {started} 0\n"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = Path(tmp)
+            for pid, name, parent, started in (
+                (500, "VBoxSVC", 1, 9000),         # current management service
+                (101, "VBoxHeadless", 1, 1000),    # left by the crashed service
+                (600, "VBoxHeadless", 500, 9100),  # restarted VM, child of the service
+                (700, "VBoxHeadless", 1, 9500),    # started outside the service later
+                (102, "bash", 1, 1000),
+            ):
+                (proc / str(pid)).mkdir()
+                (proc / str(pid) / "comm").write_text(name + "\n")
+                (proc / str(pid) / "stat").write_text(stat(pid, name, parent, started))
+            pid_file = proc / "manager.pid"
+            pid_file.write_text("500\n")
+            with mock.patch.object(vm_agent, "VBOXSVC_PID_PATH", pid_file):
+                self.assertEqual(vm_agent.orphaned_vm_processes(proc), [101])
+            pid_file.write_text("102\n")  # stale PID file: never guess
+            with mock.patch.object(vm_agent, "VBOXSVC_PID_PATH", pid_file):
+                self.assertEqual(vm_agent.orphaned_vm_processes(proc), [])
+
+    def test_unbound_nat_forwards_of_a_running_vm_are_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            table = Path(tmp) / "tcp"
+            table.write_text(
+                "  sl  local_address rem_address   st\n"
+                "   0: 0100007F:07D0 00000000:0000 0A\n"   # 127.0.0.1:2000 LISTEN
+                "   1: 0100007F:07D1 0100007F:9C40 01\n"   # 127.0.0.1:2001 ESTABLISHED
+                "   2: 00000000:3445 00000000:0000 0A\n"   # 0.0.0.0:13381 LISTEN
+            )
+            listening = vm_agent.listening_tcp_addresses((table,))
+        self.assertEqual(listening, {("127.0.0.1", 2000), ("0.0.0.0", 13381)})
+        values = {
+            "nic1": "nat",
+            "Forwarding(0)": "ensp-lsw1,tcp,127.0.0.1,2000,,2000",
+            "Forwarding(1)": "ensp-lsw2,tcp,127.0.0.1,2001,,2001",
+            "Forwarding(2)": "rdp,tcp,172.19.0.1,13381,,3389",
+            "Forwarding(3)": "dns,udp,127.0.0.1,5353,,53",
+        }
+        self.assertEqual(
+            vm_agent.missing_port_forwards(values, listening),
+            ["ensp-lsw2,tcp,127.0.0.1,2001,,2001"],
+        )
+        self.assertEqual(vm_agent.missing_port_forwards({**values, "nic1": "bridged"}, listening), [])
+
+    def test_switch_console_port_from_inventory_wins_over_name_number(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "workspace-consoles.json"
+            path.write_text(
+                '{"switches": [{"name": "S5700-EOR", "id": 17, "console_port": 2002},'
+                ' {"name": "S5700-SW2-MGMT", "id": 16, "console_port": 2003},'
+                ' {"name": "S5700-LSW2", "id": 8},'
+                ' {"name": "S5700-OTHER", "id": 9, "console_port": 8080}]}'
+            )
+            with mock.patch.object(vm_agent, "WORKSPACE_CONSOLES_PATH", path):
+                self.assertEqual(
+                    vm_agent.ensp_switch_targets(),
+                    [("S5700-EOR", 2002), ("S5700-SW2-MGMT", 2003), ("S5700-LSW2", 2001)],
+                )
+
     def test_workspace_statuses_report_endpoints_and_invalidate_switches_when_win7_stops(self):
         with (
             tempfile.TemporaryDirectory() as directory,
             mock.patch.object(vm_agent, "reconcile_vm_lifecycle"),
             mock.patch.object(vm_agent.UnixHTTPServer, "reconcile_idle_saves"),
+            mock.patch.object(vm_agent, "heal_vm_host_state"),
+            mock.patch.object(vm_agent, "WORKSPACE_CONSOLES_PATH", Path(directory) / "missing.json"),
             mock.patch.object(vm_agent, "load_idle_save_minutes", return_value=30),
             mock.patch.object(vm_agent, "probe_tcp_reachable", side_effect=[True, False, True, True]),
             mock.patch.object(vm_agent, "probe_ensp_switch_state", side_effect=["running", "stopped"]) as sw_probe,
@@ -272,6 +337,7 @@ class AgentResponsivenessTest(unittest.TestCase):
             tempfile.TemporaryDirectory() as directory,
             mock.patch.object(vm_agent, "reconcile_vm_lifecycle", side_effect=blocked_lifecycle),
             mock.patch.object(vm_agent.UnixHTTPServer, "reconcile_idle_saves"),
+            mock.patch.object(vm_agent, "heal_vm_host_state"),
             mock.patch.object(vm_agent, "load_idle_save_minutes", return_value=30),
         ):
             path = str(Path(directory) / "agent.sock")

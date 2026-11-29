@@ -12,7 +12,8 @@ sql = """SELECT coalesce(json_agg(row_to_json(c)), '[]') FROM (
           FROM guacamole_connection_parameter p WHERE p.connection_id=g.connection_id
           AND parameter_name IN ('hostname','port','username')) AS endpoint
   FROM guacamole_connection g
-  WHERE protocol IN ('ssh', 'rdp', 'vnc') OR (protocol = 'telnet' AND connection_name ~* '(^|[-_ ])(LSW|SW)[0-9]+$')
+  WHERE protocol IN ('ssh', 'rdp', 'vnc')
+     OR (protocol = 'telnet' AND connection_name ~* '(^|[-_ ])((LSW|SW)[0-9]+(-[A-Z]+)?|EOR)$')
   ORDER BY connection_id
 ) c"""
 rows = json.loads(subprocess.check_output(
@@ -49,7 +50,13 @@ for vm, connection in bindings.items():
     root = root_by_endpoint.get((base["name"] + " (root)", endpoint.get("hostname"), endpoint.get("port")))
     if root:
         root_consoles[vm] = root
-switches = [dict(name=row["name"], id=row["id"]) for row in rows if row["protocol"] == "telnet"]
+# Guacamole reaches eNSP console 20xx through the telnet-aware proxy on 120xx; the VM agent probes 20xx.
+switches = sorted(
+    (dict(name=row["name"], id=row["id"],
+          console_port=int(row["endpoint"]["port"]) - 10000 if 12000 <= int((row["endpoint"] or {}).get("port") or 0) < 12100 else None)
+     for row in rows if row["protocol"] == "telnet"),
+    key=lambda item: item["name"],
+)
 tmp = output.with_suffix(".tmp")
 tmp.write_text(json.dumps(dict(switches=switches, vm_consoles=bindings, root_consoles=root_consoles)))
 os.replace(tmp, output)

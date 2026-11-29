@@ -193,6 +193,112 @@ def machine_readable_values(name: str) -> dict[str, str]:
     return values
 
 
+VBOXSVC_PID_PATH = Path("/run/new-api-vboxsvc/manager.pid")
+HOST_HEAL_INTERVAL = 60.0
+
+
+def process_start_ticks(stat: str) -> int:
+    # Field 22 of /proc/<pid>/stat; the command name in field 2 may contain spaces.
+    return int(stat.rsplit(")", 1)[1].split()[19])
+
+
+def orphaned_vm_processes(proc: Path = Path("/proc")) -> list[int]:
+    """VM processes left behind by a VBoxSVC that has since crashed and restarted.
+
+    They are no longer managed (their VM shows powered off or runs again in a new
+    process), yet keep the guest RAM and the NAT port-forward listeners, so the
+    restarted VM cannot bind its forwards. Only processes of this user that are
+    older than the current VBoxSVC and not its children qualify."""
+    try:
+        service = int(VBOXSVC_PID_PATH.read_text().strip())
+        service_dir = proc / str(service)
+        if (service_dir / "comm").read_text().strip() != "VBoxSVC":
+            return []
+        service_started = process_start_ticks((service_dir / "stat").read_text())
+    except (OSError, ValueError, IndexError):
+        return []
+    orphans = []
+    for entry in proc.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            if (entry / "comm").read_text().strip() != "VBoxHeadless" or entry.stat().st_uid != os.getuid():
+                continue
+            stat = (entry / "stat").read_text()
+            parent = int(stat.rsplit(")", 1)[1].split()[1])
+            started = process_start_ticks(stat)
+        except (OSError, ValueError, IndexError):
+            continue
+        if parent != service and started < service_started:
+            orphans.append(int(entry.name))
+    return orphans
+
+
+def stop_process(pid: int, grace: float = 8.0) -> None:
+    try:
+        os.kill(pid, 15)
+        deadline = time.monotonic() + grace
+        while time.monotonic() < deadline:
+            os.kill(pid, 0)
+            time.sleep(0.25)
+        os.kill(pid, 9)
+    except ProcessLookupError:
+        pass
+
+
+def listening_tcp_addresses(tables: tuple[Path, ...] = (Path("/proc/net/tcp"),)) -> set[tuple[str, int]]:
+    addresses = set()
+    for table in tables:
+        try:
+            lines = table.read_text().splitlines()[1:]
+        except OSError:
+            continue
+        for line in lines:
+            fields = line.split()
+            if len(fields) < 4 or fields[3] != "0A":  # TCP_LISTEN
+                continue
+            address, port = fields[1].split(":")
+            ip = socket.inet_ntoa(bytes.fromhex(address)[::-1])
+            addresses.add((ip, int(port, 16)))
+    return addresses
+
+
+def missing_port_forwards(values: dict[str, str], listening: set[tuple[str, int]]) -> list[str]:
+    """NIC 1 NAT TCP forwards of a running VM whose host side is not listening."""
+    if values.get("nic1") != "nat":
+        return []
+    missing = []
+    for key, rule in values.items():
+        if not re.fullmatch(r"Forwarding\(\d+\)", key):
+            continue
+        parts = rule.split(",")
+        if len(parts) != 6 or parts[1] != "tcp" or not parts[3].isdigit():
+            continue
+        host_ip, host_port = parts[2] or "0.0.0.0", int(parts[3])
+        if (host_ip, host_port) not in listening and ("0.0.0.0", host_port) not in listening:
+            missing.append(rule)
+    return missing
+
+
+def heal_vm_host_state() -> None:
+    """Recover from a VBoxSVC crash: drop orphaned VM processes, then re-create the
+    port forwards a running VM failed to bind while an orphan still held them."""
+    orphans = orphaned_vm_processes()
+    for pid in orphans:
+        print(f"vm-agent: stopping orphaned VM process {pid} left by a previous VBoxSVC", flush=True)
+        stop_process(pid)
+    listening = listening_tcp_addresses()
+    for name in managed_vm_names():
+        values = machine_readable_values(name)
+        if values.get("VMState") != "running":
+            continue
+        for rule in missing_port_forwards(values, listening):
+            rule_name = rule.split(",", 1)[0]
+            print(f"vm-agent: re-binding port forward {rule_name} of {name}", flush=True)
+            run_vbox("controlvm", name, "natpf1", "delete", rule_name, timeout=10)
+            run_vbox("controlvm", name, "natpf1", rule, timeout=10)
+
+
 def start_machine(name: str) -> None:
     """Select the available fnOS LAN bridge before starting or restoring it."""
     if name == COMPANION_VM:
@@ -253,6 +359,10 @@ def ensp_switch_targets() -> list[tuple[str, int]]:
         if not isinstance(item, dict) or not isinstance(item.get("name"), str):
             continue
         name = item["name"]
+        port = item.get("console_port")
+        if isinstance(port, int) and 2000 <= port < 2100:
+            targets.append((name, port))
+            continue
         match = re.search(r"(\d+)$", name)
         if not match:
             continue
@@ -393,6 +503,7 @@ class UnixHTTPServer(ThreadingMixIn, HTTPServer):
         self.workspace_status_lock = threading.Lock()
         self.workspace_status_cache: tuple[float, bool, dict[str, dict[str, str]]] | None = None
         self.next_lifecycle_check = time.monotonic()
+        self.next_host_heal = time.monotonic()
         self.idle_save_minutes = load_idle_save_minutes()
         self.last_control_activity = {
             name: time.monotonic() for name in IDLE_SAVE_VMS
@@ -557,6 +668,12 @@ class UnixHTTPServer(ThreadingMixIn, HTTPServer):
                 self.reconcile_idle_saves()
             except Exception as exc:
                 print(f"vm-agent: idle-save reconciliation failed: {exc}", flush=True)
+            if time.monotonic() >= self.next_host_heal:
+                self.next_host_heal = time.monotonic() + HOST_HEAL_INTERVAL
+                try:
+                    heal_vm_host_state()
+                except Exception as exc:
+                    print(f"vm-agent: host state healing failed: {exc}", flush=True)
         finally:
             self.next_lifecycle_check = time.monotonic() + 5
             self.control_lock.release()

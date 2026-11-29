@@ -21,7 +21,7 @@ lab = runpy.run_path('/usr/local/sbin/lab_link_status.py')
 SWITCH_PROBE = GUEST_MODULE + """
 ports = json.loads(sys.argv[1])
 result = {}
-for sw in ('sw1', 'sw2'):
+for sw in ports:
     session = lab['SwitchSession'](lab['SWITCHES'][sw])
     try:
         brief = lab['parse_brief'](session.run('display interface brief'))
@@ -34,7 +34,7 @@ for sw in ('sw1', 'sw2'):
                 state = 'up' if (phy,proto) == ('up','up') else 'down'
                 if sw == 'sw2' and state == 'up' and selected.get(full) != 'Selected':
                     state = 'warn' if full in selected else 'unknown'
-                result[sw+':'+port] = dict(state=state,label=sw.upper()+' '+port, detail=' / '.join([phy,proto,selected.get(full,'')]).strip(' /'))
+                result[sw+':'+port] = dict(state=state,label=lab['LABELS'].get(sw, sw.upper())+' '+port, detail=' / '.join([phy,proto,selected.get(full,'')]).strip(' /'))
     except Exception:
         pass
     finally:
@@ -46,9 +46,10 @@ ep = lab['collect']({})
 print(json.dumps({k:v for k,v in ep.items() if k.startswith(('ibmc:','os:'))}))
 """
 
-# SW1 port VLANs through the lab guest's SSH session (not the eNSP serial console).
+# iBMC port VLANs of one management TOR (sw1 or swm2) through the lab guest's SSH session
+# (not the eNSP serial console).
 FACTORY_SWITCH_PROBE = GUEST_MODULE + """
-session = lab['SwitchSession'](lab['SWITCHES']['sw1'])
+session = lab['SwitchSession'](lab['SWITCHES'][sys.argv[1]])
 try:
     out = session.run('display port vlan')
 finally:
@@ -73,26 +74,27 @@ print(json.dumps(dict(
 
 def factory_status(slots):
     """Compare every node with the state taishan-lab-reset produces."""
-    # name, ssh port, SW1 iBMC port, expected link type, expected PVID
+    # name, ssh port, iBMC port (same number on SW1 and SWM2), expected link type, expected PVID
     nodes = [('Node-01', 13393, 'GE0/0/2', 'hybrid', '1')]
     for s in slots:
         vlan = s.get('parking_vlan') or next((l.get('vlan') for l in s.get('links', []) if l.get('id') == 'sw1-ibmc'), '')
         nodes.append((s['name'], s['ssh'], s['mgmt'], 'access', str(vlan)))
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        switch = pool.submit(probe, 13393, FACTORY_SWITCH_PROBE)
+        switches = {sw: pool.submit(probe, 13393, FACTORY_SWITCH_PROBE, [sw]) for sw in ('sw1', 'swm2')}
         guests = [pool.submit(probe, n[1], FACTORY_GUEST_PROBE) for n in nodes]
     def sample(future):
         try:
             return future.result()
         except (ValueError, OSError, subprocess.SubprocessError):
             return None
-    ports = sample(switch)
+    ports = {sw: sample(future) for sw, future in switches.items()}
     checks = []
     for (name, _, port, link_type, pvid), guest in zip(nodes, guests):
-        actual = ports.get(port) if ports else None
-        checks.append(dict(node=name, item='sw1', target=port, expected=f'{link_type} {pvid}',
-                           actual=' '.join(actual) if actual else None,
-                           ok=actual == [link_type, pvid] if actual else None))
+        for sw, rows in ports.items():
+            actual = rows.get(port) if rows else None
+            checks.append(dict(node=name, item=sw, target=port, expected=f'{link_type} {pvid}',
+                               actual=' '.join(actual) if actual else None,
+                               ok=actual == [link_type, pvid] if actual else None))
         guest = sample(guest) or {}
         for item, expected in (('ibmc', '192.168.2.100/24'), ('bond', '0'), ('selinux', 'Enforcing')):
             value = guest.get(item)
@@ -118,9 +120,10 @@ def probe(port, program, args=()):
 
 
 def collect(slots):
-    ports = {'sw1': {'': []}, 'sw2': {}}
+    ports = {'sw1': {'': []}, 'swm2': {'': []}, 'sw2': {}}
     for slot in slots:
         ports['sw1'][''].append(slot['mgmt'])
+        ports['swm2'][''].append(slot['mgmt'])
         ports['sw2'][str(slot['trunk'])] = slot['members']
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         switch = pool.submit(probe, 13393, SWITCH_PROBE, [json.dumps(ports)])
@@ -135,6 +138,7 @@ def collect(slots):
     for s, guest in zip(slots, guests):
         endpoints = sample(guest)
         links = {'sw1-ibmc': ['sw1:'+s['mgmt'], 'ibmc:mgmt'],
+                 'swm2-ibmc': ['swm2:'+s['mgmt'], 'ibmc:mgmt'],
                  'sw2-os-a': ['sw2:'+s['members'][0], 'os:enp0s9'],
                  'sw2-os-b': ['sw2:'+s['members'][1], 'os:enp0s10'],
                  'ibmc-os': ['ibmc:sol','os:console']}

@@ -1,0 +1,54 @@
+# EOR = pass-through aggregation switch (TaiSha M-LAG / multi-TOR diagram: PC -> EOR -> SW1 + SW2).
+# GE0/0/1 -> PC (Cloud1, TS-PC-MGMT) Access VLAN 10; GE0/0/2 -> SW1 GE0/0/1; GE0/0/3 -> SW2 GE0/0/1.
+# Uplinks carry only VLAN 10, so the per-node parking VLANs (1 / 102) never leave a TOR.
+# Vlanif10 192.168.56.252 is only for the read-only link-status collector (labmon).
+undo terminal monitor
+system-view
+sysname EOR
+vlan batch 10
+interface GigabitEthernet0/0/1
+port link-type access
+port default vlan 10
+quit
+interface GigabitEthernet0/0/2
+description to-SW1-GE0/0/1
+port link-type trunk
+port trunk allow-pass vlan 10
+undo port trunk allow-pass vlan 1
+quit
+interface GigabitEthernet0/0/3
+description to-SW2-GE0/0/1
+port link-type trunk
+port trunk allow-pass vlan 10
+undo port trunk allow-pass vlan 1
+quit
+interface Vlanif10
+ip address 192.168.56.252 255.255.255.0
+quit
+aaa
+local-user admin password cipher Admin@123
+local-user admin privilege level 15
+local-user admin service-type ssh terminal
+local-user labmon password cipher __LABMON__
+local-user labmon privilege level 1
+local-user labmon service-type ssh
+quit
+stelnet server enable
+ssh user admin authentication-type password
+ssh user admin service-type stelnet
+ssh user labmon authentication-type password
+ssh user labmon service-type stelnet
+user-interface vty 0 4
+authentication-mode aaa
+protocol inbound ssh
+quit
+rsa local-key-pair create
+!y
+2048
+!sleep 8
+quit
+save
+!y
+!enter
+!sleep 3
+display port vlan

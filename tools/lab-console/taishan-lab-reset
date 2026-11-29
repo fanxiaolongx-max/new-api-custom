@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Factory-reset the TaiShan lab so the deployment scripts can be re-run from scratch:
-#   1) SW1 (eNSP, console 127.0.0.1:2000): Node-01's GigabitEthernet0/0/2 back to default
-#      (hybrid / VLAN 1); every provisioned slot's iBMC port back to its parking access VLAN
-#      (e.g. Node-02 GE0/0/3 -> VLAN 102), so two factory iBMCs never share VLAN 10; then save.
+#   1) Both management TORs (eNSP SW1 console 127.0.0.1:2000, SW2 console 127.0.0.1:2003; every
+#      iBMC reaches both through a HUB, on the same port numbers): Node-01's GigabitEthernet0/0/2
+#      back to default (hybrid / VLAN 1); every provisioned slot's iBMC port back to its parking
+#      access VLAN (e.g. Node-02 GE0/0/3 -> VLAN 102), so two factory iBMCs never share VLAN 10
+#      on either TOR; then save.
 #   2) Every OS guest (Node-01 on 13393, slots from lab-os-slots.json): iBMC simulator back to
 #      192.168.2.100, bond removed, sshd_config restored, SELinux enforcing, NAT route restored.
 # Prints step lines and finishes with RESET_OK or RESET_FAIL. Safe to run repeatedly.
@@ -35,24 +37,27 @@ EOF
 )
 
 fail=0
-echo "[1/3] SW1 iBMC ports -> factory VLAN ($(awk '{printf "%s%s %s", (NR>1?", ":""), $1, $3}' <<<"$guests"))"
+for tor in SW1:2000 SW2:2003; do
+tor_name=${tor%%:*}; tor_console=${tor#*:}
+echo "[1/3] $tor_name iBMC ports -> factory VLAN ($(awk '{printf "%s%s %s", (NR>1?", ":""), $1, $3}' <<<"$guests"))"
 commands=(return system-view 'interface GigabitEthernet0/0/2' 'undo port default vlan' 'undo port link-type' quit)
 while read -r name _ port vlan; do
   [ "$name" = Node-01 ] && continue
   commands+=("vlan $vlan" quit "interface GigabitEthernet${port#GE}" 'port link-type access' "port default vlan $vlan" quit)
 done <<<"$guests"
 commands+=(quit save '!y' '!enter' '!sleep 3' 'display port vlan')
-sw_out=$(printf '%s\n' "${commands[@]}" | timeout 120 python3 -I "$LAB/vrp_console.py" 2000 2>&1 | tr -d '\r')
+sw_out=$(printf '%s\n' "${commands[@]}" | timeout 120 python3 -I "$LAB/vrp_console.py" "$tor_console" 2>&1 | tr -d '\r')
 while read -r name _ port vlan; do
   iface="GigabitEthernet${port#GE}"
   line=$(grep -E "^$iface " <<<"$sw_out" | tail -1)
   if [ "$name" = Node-01 ]; then want="^$iface +hybrid +1 "; else want="^$iface +access +$vlan "; fi
   if grep -qE "$want" <<<"$line"; then
-    echo "      OK  $name $line"
+    echo "      OK  $name $tor_name $line"
   else
-    echo "      FAIL $name SW1 port state: ${line:-<no console output, is win7/eNSP running?>}"; fail=1
+    echo "      FAIL $name $tor_name port state: ${line:-<no console output, is win7/eNSP running?>}"; fail=1
   fi
 done <<<"$guests"
+done
 
 echo "[2/3] OS guests: iBMC 192.168.2.100, remove bond, restore sshd_config / SELinux / routes"
 tmp=$(mktemp -d)
@@ -78,5 +83,5 @@ done <<<"$guests"
 
 # Ask the port monitor to re-check factory state now instead of within a minute.
 touch /run/new-api-vm-agent/lab-factory.request 2>/dev/null || true
-echo "[3/3] SW2 business switch: no change needed (each Eth-Trunk returns to Unselect once its bond is gone)"
+echo "[3/3] SW3 business switch: no change needed (each Eth-Trunk returns to Unselect once its bond is gone)"
 if [ "$fail" -eq 0 ]; then echo "RESET_OK"; else echo "RESET_FAIL"; exit 1; fi

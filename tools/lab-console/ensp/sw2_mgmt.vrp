@@ -1,0 +1,48 @@
+# SW2 = second management TOR (M-LAG pair with SW1; admin / Admin@123 like SW1).
+# GE0/0/1 -> EOR GE0/0/3 (trunk, VLAN 10 only); GE0/0/2 -> Node-01 iBMC (via HUB1, factory VLAN 1);
+# GE0/0/3 -> Node-02 iBMC (via HUB2, parking VLAN 102). TaiSha moves the tagged node's port into VLAN 10.
+undo terminal monitor
+system-view
+sysname SW2
+vlan batch 10 102
+interface Vlanif10
+ip address 192.168.56.253 255.255.255.0
+quit
+interface GigabitEthernet0/0/1
+description to-EOR-GE0/0/3
+port link-type trunk
+port trunk allow-pass vlan 10
+undo port trunk allow-pass vlan 1
+quit
+interface GigabitEthernet0/0/3
+port link-type access
+port default vlan 102
+quit
+aaa
+local-user admin password cipher Admin@123
+local-user admin privilege level 15
+local-user admin service-type ssh terminal
+local-user labmon password cipher __LABMON__
+local-user labmon privilege level 1
+local-user labmon service-type ssh
+quit
+stelnet server enable
+ssh user admin authentication-type password
+ssh user admin service-type stelnet
+ssh user labmon authentication-type password
+ssh user labmon service-type stelnet
+user-interface vty 0 4
+authentication-mode aaa
+protocol inbound ssh
+quit
+rsa local-key-pair create
+!y
+2048
+!sleep 8
+quit
+save
+!y
+!enter
+!sleep 3
+display ip interface brief
+display port vlan
