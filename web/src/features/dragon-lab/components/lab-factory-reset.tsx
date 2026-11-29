@@ -110,7 +110,7 @@ export function LabFactoryReset({
     : Math.min(95, Math.round((elapsed / expectedSeconds) * 100))
   const phase =
     elapsed < SWITCH_PHASE_SECONDS
-      ? t('Restoring SW1 management port...')
+      ? t('Restoring SW1 / SW2 management ports...')
       : t('Restoring iBMC and TaiShan OS...')
   return (
     <>
@@ -156,7 +156,7 @@ export function LabFactoryReset({
                 </li>
                 <li>
                   {t(
-                    "SW1 management ports back to each node's factory VLAN and saved"
+                    "SW1 and SW2 management ports back to each node's factory VLAN and saved"
                   )}
                 </li>
                 <li>
@@ -200,6 +200,16 @@ export function LabFactoryReset({
               {result.ok
                 ? t('Factory reset succeeded')
                 : t('Factory reset failed')}
+            </div>
+          )}
+          {result?.log.includes('EOR_WARN') && (
+            <div
+              role='alert'
+              className='rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400'
+            >
+              {t(
+                'EOR lost its management config (address / SSH), so its port status stays grey. VLAN 10 still passes through; re-apply eor.vrp on the EOR console and save.'
+              )}
             </div>
           )}
           {result && (

@@ -84,4 +84,19 @@ done <<<"$guests"
 # Ask the port monitor to re-check factory state now instead of within a minute.
 touch /run/new-api-vm-agent/lab-factory.request 2>/dev/null || true
 echo "[3/3] SW3 business switch: no change needed (each Eth-Trunk returns to Unselect once its bond is gone)"
+# EOR is pass-through and never touched by a deployment, so nothing to reset; only check that its
+# management config (Vlanif10 + SSH, used by the port monitor) is still running and saved.
+# A missing config only warns (EOR_WARN): VLAN 10 still passes, the page's EOR ports just stay grey.
+missing=""
+for view in current saved; do
+  eor_out=$(printf '%s\n' "display $view-configuration | include 192.168.56.252|stelnet server enable" \
+    | timeout 40 python3 -I "$LAB/vrp_console.py" 2002 2>&1 | tr -d '\r' | grep -v '<')
+  grep -qE '^ *ip address 192\.168\.56\.252 ' <<<"$eor_out" || missing+=" $view:Vlanif10"
+  grep -qE '^stelnet server enable$' <<<"$eor_out" || missing+=" $view:SSH"
+done
+if [ -z "$missing" ]; then
+  echo "      OK  EOR management config (Vlanif10 192.168.56.252 + SSH) running and saved"
+else
+  echo "      EOR_WARN EOR management config missing:$missing; re-apply tools/lab-console/ensp/eor.vrp and save"
+fi
 if [ "$fail" -eq 0 ]; then echo "RESET_OK"; else echo "RESET_FAIL"; exit 1; fi
