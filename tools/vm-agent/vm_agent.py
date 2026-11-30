@@ -431,6 +431,22 @@ def persist_idle_save_minutes(minutes: int) -> None:
     os.replace(temporary_path, SETTINGS_PATH)
 
 
+def save_machine_state(name: str) -> None:
+    """Save a running or paused VM to disk.
+
+    VirtualBox pauses the VM before writing its state; a guest device can stall that pause
+    (win7's USB controller once took 60 s), and if the command gives up the VM is left paused.
+    Saving again from paused skips the stalled pause, so retry once in that case.
+    """
+    try:
+        run_vbox("controlvm", name, "savestate", timeout=110)
+    except (RuntimeError, subprocess.TimeoutExpired):
+        if machine_info(name)["state"] != "paused":
+            raise
+        print(f"vm-agent: {name} was left paused while saving; saving again", flush=True)
+        run_vbox("controlvm", name, "savestate", timeout=60)
+
+
 def save_companion_for_windows() -> bool:
     """Save the companion VM before Windows starts and remember ownership."""
     if COMPANION_VM not in ALLOWED_VMS:
@@ -438,7 +454,7 @@ def save_companion_for_windows() -> bool:
     if machine_info(COMPANION_VM)["state"] not in {"running", "paused"}:
         return False
 
-    run_vbox("controlvm", COMPANION_VM, "savestate", timeout=30)
+    save_machine_state(COMPANION_VM)
     LIFECYCLE_MARKER.parent.mkdir(parents=True, exist_ok=True)
     LIFECYCLE_MARKER.write_text("saved\n", encoding="utf-8")
     return True
@@ -547,7 +563,7 @@ class UnixHTTPServer(ThreadingMixIn, HTTPServer):
             inactive_seconds = now - self.last_control_activity[name]
             if inactive_seconds < timeout_seconds:
                 continue
-            run_vbox("controlvm", name, "savestate", timeout=30)
+            save_machine_state(name)
             self.last_control_activity[name] = now
             self.last_vm_states[name] = "saved"
             print(
@@ -895,7 +911,7 @@ class Handler(BaseHTTPRequestHandler):
         elif action == "save":
             if state not in {"running", "paused"}:
                 raise ValueError("virtual machine cannot save its current state")
-            run_vbox("controlvm", name, "savestate", timeout=30)
+            save_machine_state(name)
         elif action == "poweroff":
             if state not in {"running", "paused"}:
                 raise ValueError("virtual machine is not running")

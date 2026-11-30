@@ -249,8 +249,34 @@ class IdleSaveTest(unittest.TestCase):
         ):
             vm_agent.UnixHTTPServer.reconcile_idle_saves(server)
 
-        run.assert_called_once_with("controlvm", "win11", "savestate", timeout=30)
+        run.assert_called_once_with("controlvm", "win11", "savestate", timeout=110)
         self.assertEqual(server.last_vm_states["win11"], "saved")
+
+    def test_save_left_paused_by_a_stalled_device_is_retried(self) -> None:
+        stalled = subprocess.TimeoutExpired("VBoxManage", 110)
+        with (
+            mock.patch.object(vm_agent, "run_vbox", side_effect=[stalled, ""]) as run,
+            mock.patch.object(vm_agent, "machine_info", return_value={"state": "paused"}),
+        ):
+            vm_agent.save_machine_state("win7")
+
+        self.assertEqual(
+            run.call_args_list,
+            [
+                mock.call("controlvm", "win7", "savestate", timeout=110),
+                mock.call("controlvm", "win7", "savestate", timeout=60),
+            ],
+        )
+
+    def test_failed_save_of_a_running_vm_is_not_retried(self) -> None:
+        with (
+            mock.patch.object(vm_agent, "run_vbox", side_effect=RuntimeError("busy")) as run,
+            mock.patch.object(vm_agent, "machine_info", return_value={"state": "running"}),
+        ):
+            with self.assertRaises(RuntimeError):
+                vm_agent.save_machine_state("win7")
+
+        run.assert_called_once()
 
     def test_active_rdp_connection_refreshes_activity_without_saving(self) -> None:
         server = mock.Mock()

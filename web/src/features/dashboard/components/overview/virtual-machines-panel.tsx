@@ -293,6 +293,27 @@ function MachineRow(props: {
             </Button>
           </>
         )}
+        {props.machine.state === 'paused' && (
+          <>
+            <Button
+              size='sm'
+              onClick={() => props.onAction('save')}
+              disabled={props.actionsDisabled}
+            >
+              <Pause data-icon='inline-start' />
+              {t('Save state')}
+            </Button>
+            <Button
+              variant='ghost'
+              size='sm'
+              onClick={props.onForcePowerOff}
+              disabled={props.actionsDisabled}
+            >
+              <CircleStop data-icon='inline-start' />
+              {t('Force power off')}
+            </Button>
+          </>
+        )}
       </div>
     </article>
   )

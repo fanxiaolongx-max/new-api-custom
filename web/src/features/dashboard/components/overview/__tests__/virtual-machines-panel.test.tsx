@@ -348,6 +348,32 @@ describe('virtual machine management', () => {
     queryClient.clear()
   })
 
+  test('a paused machine can still be saved', async () => {
+    getVirtualMachines.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          name: 'win7',
+          state: 'paused',
+          os_type: 'Windows 7 (64-bit)',
+          memory_mb: 3072,
+          cpu_count: 2,
+        },
+      ],
+    })
+    const user = userEvent.setup()
+    const queryClient = renderPanel()
+
+    await screen.findByText('win7')
+    expect(
+      screen.getByRole('button', { name: 'Force power off' })
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save state' }))
+    expect(controlVirtualMachine).toHaveBeenCalledWith('win7', 'save')
+
+    queryClient.clear()
+  })
+
   test('requires confirmation before forcing a running machine off', async () => {
     const user = userEvent.setup()
     const queryClient = renderPanel()
@@ -562,7 +588,9 @@ describe('virtual machine management', () => {
     })
     const queryClient = renderPanel()
 
-    const customVM = (await screen.findByText('Ubuntu 24.04')).closest('article')
+    const customVM = (await screen.findByText('Ubuntu 24.04')).closest(
+      'article'
+    )
     const kindle = screen.getByText('Kindle').closest('article')
     const debian = screen.getByText('Debian').closest('article')
     const lsw1 = screen.getByText('S5700-LSW1').closest('article')
