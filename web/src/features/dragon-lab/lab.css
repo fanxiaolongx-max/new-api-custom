@@ -1828,8 +1828,23 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(230px, 270px) minmax(0, 1fr) minmax(330px, 30%);
-  gap: 12px;
+  /* Remote consoles are wide and short: the topology takes a short top row
+     beside the flow, and the selected device's console gets the full width. */
+  grid-template-columns: minmax(230px, 270px) minmax(0, 1fr);
+  grid-template-rows: minmax(250px, 40fr) minmax(320px, 60fr);
+  grid-template-areas:
+    'flow stage'
+    'drawer drawer';
+  gap: 10px;
+}
+.lab-v2 .lab-readiness {
+  grid-area: flow;
+}
+.lab-stage {
+  grid-area: stage;
+}
+.lab-drawer {
+  grid-area: drawer;
 }
 .lab-v2 .lab-readiness {
   position: static;
@@ -1987,13 +2002,20 @@
   overflow: auto;
   padding: 0;
 }
+.lab-canvas-frame {
+  position: relative;
+  flex: none;
+}
 .lab-v2 .lab-canvas {
-  /* CANVAS_WIDTH × CANVAS_HEIGHT in topology.ts. */
-  aspect-ratio: 880 / 560;
-  width: min(100%, calc((100dvh - 230px) * 880 / 560));
-  min-width: 620px;
-  height: auto;
+  /* Fixed CANVAS_WIDTH × CANVAS_HEIGHT, scaled by LabCanvasFit. */
+  position: absolute;
+  inset: 0 auto auto 0;
+  min-width: 0;
   min-height: 0;
+  transform-origin: top left;
+}
+.lab-v2 .lab-tabs-note {
+  display: none;
 }
 .lab-node-card {
   position: absolute;
@@ -2041,6 +2063,7 @@
   min-width: 0;
 }
 .lab-node-card-text strong {
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2090,6 +2113,24 @@
 .lab-drawer .lab-screen {
   margin: 0 8px;
 }
+/* Manual terminal and execution feed side by side in the wide panel. */
+.lab-execution-split {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(260px, 1fr);
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+}
+.lab-execution-split > section {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 5px;
+}
+.lab-drawer .lab-screen {
+  background: transparent;
+  border: 0;
+}
 @media (max-width: 1180px) {
   .lab-v2.lab-fit-screen {
     height: auto;
@@ -2097,11 +2138,20 @@
   }
   .lab-workspace {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    grid-template-areas: 'stage' 'drawer' 'flow';
   }
-  .lab-v2 .lab-canvas {
-    width: 100%;
+  .lab-v2 .lab-topology-shell {
+    height: 300px;
   }
   .lab-drawer {
-    height: min(70dvh, 640px);
+    height: min(75dvh, 680px);
   }
+  .lab-execution-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+.lab-execution-split .lab-execution pre {
+  font-size: 12px;
 }

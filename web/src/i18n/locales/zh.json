@@ -1,5 +1,7 @@
 {
   "translation": {
+    "A script is running in this terminal.": "脚本正在这个终端里运行。",
+    "Open manual terminal": "打开手动终端",
     "Deployment flow": "部署流程",
     "Connectivity check": "连通性检测",
     "Switches, iBMC and OS reachability": "交换机、iBMC 与 OS 是否可达",

@@ -1,5 +1,7 @@
 {
   "translation": {
+    "A script is running in this terminal.": "Một script đang chạy trong terminal này.",
+    "Open manual terminal": "Mở terminal thủ công",
     "Deployment flow": "Quy trình triển khai",
     "Connectivity check": "Kiểm tra kết nối",
     "Switches, iBMC and OS reachability": "Khả năng truy cập switch, iBMC và OS",

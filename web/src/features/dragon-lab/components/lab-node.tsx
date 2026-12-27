@@ -49,6 +49,8 @@ export function LabNode(props: {
   onConfigure: () => void
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
+  // Wide panels show the manual terminal and the execution feed side by side.
+  split?: boolean
 }) {
   const { t } = useTranslation()
   const executing = Boolean(
@@ -250,29 +252,57 @@ export function LabNode(props: {
         </div>
       </div>
       <div className='lab-screen'>
-        {props.execution && props.authorized && !props.paused ? (
-          <Tabs
-            value={mode}
-            onValueChange={(value) => {
-              setMode(value)
-              if (value === 'manual') setManualOpened(true)
-            }}
-            className='lab-execution-tabs'
-          >
-            <TabsList variant='line'>
-              <TabsTrigger value='live'>{t('Execution feed')}</TabsTrigger>
-              <TabsTrigger value='manual'>{t('Manual terminal')}</TabsTrigger>
-            </TabsList>
-            <TabsContent value='live'>
-              <LabExecution {...props.execution} />
-            </TabsContent>
-            <TabsContent value='manual' keepMounted>
-              {manualOpened && preview}
-            </TabsContent>
-          </Tabs>
-        ) : (
-          preview
-        )}
+        {props.split &&
+          props.execution &&
+          props.authorized &&
+          !props.paused && (
+            <div className='lab-execution-split'>
+              <section aria-label={t('Manual terminal')}>
+                {manualOpened ? (
+                  preview
+                ) : (
+                  <div className='lab-placeholder'>
+                    <p>{t('A script is running in this terminal.')}</p>
+                    <Button
+                      size='sm'
+                      variant='outline'
+                      onClick={() => setManualOpened(true)}
+                    >
+                      {t('Open manual terminal')}
+                    </Button>
+                  </div>
+                )}
+              </section>
+              <section aria-label={t('Execution feed')}>
+                <LabExecution {...props.execution} />
+              </section>
+            </div>
+          )}
+        {!props.split &&
+          props.execution &&
+          props.authorized &&
+          !props.paused && (
+            <Tabs
+              value={mode}
+              onValueChange={(value) => {
+                setMode(value)
+                if (value === 'manual') setManualOpened(true)
+              }}
+              className='lab-execution-tabs'
+            >
+              <TabsList variant='line'>
+                <TabsTrigger value='live'>{t('Execution feed')}</TabsTrigger>
+                <TabsTrigger value='manual'>{t('Manual terminal')}</TabsTrigger>
+              </TabsList>
+              <TabsContent value='live'>
+                <LabExecution {...props.execution} />
+              </TabsContent>
+              <TabsContent value='manual' keepMounted>
+                {manualOpened && preview}
+              </TabsContent>
+            </Tabs>
+          )}
+        {!(props.execution && props.authorized && !props.paused) && preview}
       </div>
       <footer className='lab-node-footer'>
         <span>

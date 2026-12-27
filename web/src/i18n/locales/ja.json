@@ -1,5 +1,7 @@
 {
   "translation": {
+    "A script is running in this terminal.": "このターミナルでスクリプトを実行中です。",
+    "Open manual terminal": "手動ターミナルを開く",
     "Deployment flow": "デプロイの流れ",
     "Connectivity check": "疎通確認",
     "Switches, iBMC and OS reachability": "スイッチ・iBMC・OS への到達性",

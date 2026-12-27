@@ -190,3 +190,38 @@ test('execution automatically takes over an idle thumbnail and returns to the sa
     frame
   )
 })
+
+test('the wide panel shows the execution feed beside the terminal and opens the manual console only on request while a script runs', async () => {
+  const definition = LAB_NODES.find((node) => node.id === 'os')
+  if (!definition) throw new Error('Missing OS node')
+  render(
+    <LabNode
+      definition={definition}
+      config={{
+        id: 'os',
+        address: '60.11.42.99',
+        gateway: '',
+        console_id: 6,
+        console_mode: 'remote',
+      }}
+      authorized
+      paused={false}
+      serialReady={false}
+      onConfigure={vi.fn()}
+      expanded={false}
+      onExpandedChange={vi.fn()}
+      execution={{ terminal, connected: true, available: true }}
+      split
+    />
+  )
+  expect(screen.queryByRole('tab')).toBeNull()
+  expect(
+    screen.getByRole('region', { name: 'Execution feed' })
+  ).toHaveTextContent('[root@os]# ip addr')
+  const manual = screen.getByRole('region', { name: 'Manual terminal' })
+  expect(manual.querySelector('iframe')).toBeNull()
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Open manual terminal' })
+  )
+  expect(manual.querySelector('iframe.lab-console-frame')).not.toBeNull()
+})

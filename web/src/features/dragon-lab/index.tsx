@@ -52,6 +52,7 @@ import {
   type LabNodeID,
   type LabOSInstance,
 } from './api'
+import { LabCanvasFit } from './components/lab-canvas-fit'
 import { LabFactoryReset } from './components/lab-factory-reset'
 import { LabInfo } from './components/lab-info'
 import { LabNode } from './components/lab-node'
@@ -548,43 +549,41 @@ export function DragonLab() {
                 </div>
               </div>
               <TabsContent value='topology'>
-                <div className='lab-topology-shell'>
-                  <div className='lab-canvas'>
-                    <LabWiring
-                      config={authorized ? topology : undefined}
-                      instanceStatus={instance?.status}
-                      status={authorized ? linkStatus.data : undefined}
-                      authorized={authorized}
-                      selected={selected}
-                      onSelect={(id) => {
-                        if (authorized) setSelected(id)
-                      }}
-                      onEdit={() => setSettings(true)}
-                    />
-                    {LAB_NODES.map((node) => {
-                      const view = nodeView(node.id)
-                      return (
-                        <LabNodeCard
-                          key={node.id}
-                          definition={node}
-                          config={view.config}
-                          vmState={view.vmState}
-                          instanceName={
-                            view.guest && instances.length > 0
-                              ? osName
-                              : undefined
-                          }
-                          authorized={authorized}
-                          paused={paused}
-                          serialReady={view.serialReady}
-                          executing={view.terminal?.status === 'running'}
-                          selected={focusNode === node.id}
-                          onSelect={() => selectNode(node.id)}
-                        />
-                      )
-                    })}
-                  </div>
-                </div>
+                <LabCanvasFit>
+                  <LabWiring
+                    config={authorized ? topology : undefined}
+                    instanceStatus={instance?.status}
+                    status={authorized ? linkStatus.data : undefined}
+                    authorized={authorized}
+                    selected={selected}
+                    onSelect={(id) => {
+                      if (authorized) setSelected(id)
+                    }}
+                    onEdit={() => setSettings(true)}
+                  />
+                  {LAB_NODES.map((node) => {
+                    const view = nodeView(node.id)
+                    return (
+                      <LabNodeCard
+                        key={node.id}
+                        definition={node}
+                        config={view.config}
+                        vmState={view.vmState}
+                        instanceName={
+                          view.guest && instances.length > 0
+                            ? osName
+                            : undefined
+                        }
+                        authorized={authorized}
+                        paused={paused}
+                        serialReady={view.serialReady}
+                        executing={view.terminal?.status === 'running'}
+                        selected={focusNode === node.id}
+                        onSelect={() => selectNode(node.id)}
+                      />
+                    )
+                  })}
+                </LabCanvasFit>
                 <p className='lab-tabs-note'>
                   {t(
                     'Select a device to open its consoles. Addresses are deployment targets unless verified on the device.'
@@ -649,6 +648,7 @@ export function DragonLab() {
                 serialReady={panel.serialReady}
                 serialNode={instance?.name}
                 onConfigure={() => setSettings(true)}
+                split
               />
             </div>
           </div>

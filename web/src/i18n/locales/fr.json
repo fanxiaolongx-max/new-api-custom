@@ -1,5 +1,7 @@
 {
   "translation": {
+    "A script is running in this terminal.": "Un script est en cours dans ce terminal.",
+    "Open manual terminal": "Ouvrir le terminal manuel",
     "Deployment flow": "Déroulé du déploiement",
     "Connectivity check": "Test de connectivité",
     "Switches, iBMC and OS reachability": "Accessibilité des commutateurs, iBMC et OS",
