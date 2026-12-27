@@ -70,25 +70,18 @@ export function LabWiring(props: {
             aria-label={`${t('Link details')}: ${t(link.title)}`}
             aria-expanded={props.selected === link.id}
             data-selected={props.selected === link.id || undefined}
+            title={
+              props.authorized && config
+                ? [
+                    `${config.source_port} → ${config.target_port}`,
+                    config.vlan && `VLAN ${config.vlan}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : undefined
+            }
           >
-            <strong>{t(link.title)}</strong>
-            {props.authorized && config && (
-              <>
-                <span
-                  className='lab-link-ports'
-                  title={`${config.source_port} → ${config.target_port}`}
-                >
-                  {config.source_port} → {config.target_port}
-                </span>
-                <span className='lab-link-ip' title={config.source_address}>
-                  {config.source_address}
-                </span>
-                <span className='lab-link-ip' title={config.target_address}>
-                  {config.target_address}
-                </span>
-                {config.vlan && <small>VLAN {config.vlan}</small>}
-              </>
-            )}
+            {t(link.title)}
           </button>
         )
       })}

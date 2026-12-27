@@ -1,5 +1,11 @@
 {
   "translation": {
+    "Deployment flow": "部署流程",
+    "Connectivity check": "連通性檢測",
+    "Switches, iBMC and OS reachability": "交換機、iBMC 與 OS 是否可達",
+    "Stage 1 · iBMC": "階段一 · 改 iBMC",
+    "Stage 2 · OS": "階段二 · 配 OS",
+    "Select a device to open its consoles. Addresses are deployment targets unless verified on the device.": "點擊設備在右側開啟它的終端。位址為部署目標，以設備實測為準。",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

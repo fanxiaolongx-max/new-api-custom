@@ -32,6 +32,7 @@ export interface LabConfig {
   nodes: LabNodeConfig[]
   links: LabLinkConfig[]
 }
+export const FACTORY_KEY = ['system', 'dragon-lab', 'factory-status']
 export const LAB_KEY = ['system', 'dragon-lab'] as const
 export async function getLabConfig(): Promise<LabConfig> {
   const response = await api.get<{ data: LabConfig }>('/api/system/lab', {

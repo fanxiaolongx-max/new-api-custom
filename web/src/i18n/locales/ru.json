@@ -1,5 +1,11 @@
 {
   "translation": {
+    "Deployment flow": "Ход развёртывания",
+    "Connectivity check": "Проверка связи",
+    "Switches, iBMC and OS reachability": "Доступность коммутаторов, iBMC и ОС",
+    "Stage 1 · iBMC": "Этап 1 · iBMC",
+    "Stage 2 · OS": "Этап 2 · ОС",
+    "Select a device to open its consoles. Addresses are deployment targets unless verified on the device.": "Выберите устройство, чтобы открыть его консоли. Адреса — цели развёртывания, пока не проверены на устройстве.",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

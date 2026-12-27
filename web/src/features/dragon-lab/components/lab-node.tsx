@@ -2,13 +2,11 @@ import {
   Expand,
   ExternalLink,
   LockKeyhole,
-  Monitor,
   Minimize2,
   X,
   Network,
   Pause,
   Server,
-  Terminal,
 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -18,12 +16,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { VirtualMachine } from '@/features/dashboard/api'
 
 import { labConsoleURL, type LabNodeConfig } from '../api'
-import {
-  CANVAS_HEIGHT,
-  CANVAS_WIDTH,
-  STATE_KEYS,
-  type LAB_NODES,
-} from '../topology'
+import { labNodeStatus, NODE_ICONS } from '../node-status'
+import type { LAB_NODES } from '../topology'
 import type { ExecutionTerminal } from '../workbench-terminals'
 import { LabExecution } from './lab-execution'
 import { LabRemoteConsole } from './lab-remote-console'
@@ -32,6 +26,7 @@ const SerialConsole = lazy(
   () => import('@/features/dashboard/components/overview/ibmc-serial')
 )
 type NodeDefinition = (typeof LAB_NODES)[number]
+
 export function LabNode(props: {
   execution?: {
     terminal?: ExecutionTerminal
@@ -73,30 +68,19 @@ export function LabNode(props: {
   const node = props.definition
   const config = props.config
   const url = labConsoleURL(config?.console_id ?? 0)
-  const Icon = {
-    pc: Monitor,
-    sw1: Network,
-    sw2: Network,
-    swm2: Network,
-    eor: Network,
-    ibmc: Terminal,
-    os: Server,
-  }[node.id]
+  const Icon = NODE_ICONS[node.id]
   const vmState = props.instanceState ?? props.machine?.state
   const vmStopped = Boolean(
     vmState && !['running', 'unknown'].includes(vmState)
   )
-  const bound = Boolean(
-    config &&
-    ((config.console_mode === 'remote' && url) ||
-      (config.console_mode === 'sol' && props.serialReady))
-  )
-  let state = t('Awaiting setup')
-  if (!props.authorized) state = t('Private')
-  else if (props.paused) state = t('Paused')
-  else if (vmState) {
-    state = t(STATE_KEYS[vmState] ?? 'Unknown')
-  } else if (bound) state = t('Console bound')
+  const status = labNodeStatus(t, {
+    authorized: props.authorized,
+    paused: props.paused,
+    vmState,
+    config,
+    serialReady: props.serialReady,
+  })
+  const bound = status.bound
   let preview: React.ReactNode = (
     <div className='lab-placeholder'>
       <Network size={24} />
@@ -192,16 +176,6 @@ export function LabNode(props: {
     <article
       className={`lab-node lab-node-${node.id} ${props.expanded ? 'is-expanded' : ''}`}
       data-slide={props.slide}
-      style={
-        props.expanded
-          ? undefined
-          : {
-              left: `${(node.box[0] / CANVAS_WIDTH) * 100}%`,
-              top: `${(node.box[1] / CANVAS_HEIGHT) * 100}%`,
-              width: `${(node.box[2] / CANVAS_WIDTH) * 100}%`,
-              height: `${(node.box[3] / CANVAS_HEIGHT) * 100}%`,
-            }
-      }
       role={props.expanded ? 'dialog' : undefined}
       aria-modal={props.expanded ? false : undefined}
       aria-label={t(node.title)}
@@ -217,10 +191,8 @@ export function LabNode(props: {
           </span>
         </div>
         {props.osPicker}
-        <span
-          className={`lab-runtime ${vmState === 'running' && !props.paused ? 'is-running' : ''}`}
-        >
-          {state}
+        <span className={`lab-runtime ${status.running ? 'is-running' : ''}`}>
+          {status.label}
         </span>
         {props.expanded && (
           <button

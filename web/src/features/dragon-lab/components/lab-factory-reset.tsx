@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 
 import {
+  FACTORY_KEY,
   factoryResetLab,
   getLabFactoryStatus,
   type LabResetResult,
@@ -24,21 +25,34 @@ import {
 
 // A full reset usually takes ~45-55s; SW1 console automation is the first ~35s.
 const EXPECTED_SECONDS = 55
-const FACTORY_KEY = ['system', 'dragon-lab', 'factory-status']
 const SWITCH_PHASE_SECONDS = 35
 
 export function LabFactoryReset({
   disabled,
   nodes = ['Node-01'],
+  open: openProp,
+  onOpenChange,
 }: {
   disabled?: boolean
   // Every OS guest is reset; each extra node adds a few console commands.
   nodes?: string[]
+  // Given together, another control (the page's More menu) opens the dialog
+  // and the component renders no button of its own.
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
   const expectedSeconds = EXPECTED_SECONDS + 8 * (nodes.length - 1)
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [open, setOpen] = useState(false)
+  const [ownOpen, setOwnOpen] = useState(false)
+  const controlled = openProp !== undefined
+  const open = controlled ? openProp : ownOpen
+  const setOpen = (value: boolean) => {
+    // A finished run's result stays until the dialog is closed.
+    if (!value) setResult(null)
+    if (controlled) onOpenChange?.(value)
+    else setOwnOpen(value)
+  }
   const [result, setResult] = useState<LabResetResult | null>(null)
   const [elapsed, setElapsed] = useState(0)
   // The monitor samples about once a minute; polling faster would only re-read the file.
@@ -114,29 +128,31 @@ export function LabFactoryReset({
       : t('Restoring iBMC and TaiShan OS...')
   return (
     <>
-      <Button
-        size='sm'
-        variant='outline'
-        disabled={disabled}
-        className={
-          factoryState === 'factory' && !running
-            ? 'lab-factory-clean'
-            : undefined
-        }
-        title={disabled ? undefined : factoryTitle}
-        aria-description={disabled ? undefined : factoryTitle}
-        onClick={() => {
-          if (!running) setResult(null)
-          setOpen(true)
-        }}
-      >
-        {running ? (
-          <Loader2 size={14} className='animate-spin' />
-        ) : (
-          <RotateCcw size={14} />
-        )}
-        {running ? t('Resetting...') : t('Factory reset')}
-      </Button>
+      {!controlled && (
+        <Button
+          size='sm'
+          variant='outline'
+          disabled={disabled}
+          className={
+            factoryState === 'factory' && !running
+              ? 'lab-factory-clean'
+              : undefined
+          }
+          title={disabled ? undefined : factoryTitle}
+          aria-description={disabled ? undefined : factoryTitle}
+          onClick={() => {
+            if (!running) setResult(null)
+            setOpen(true)
+          }}
+        >
+          {running ? (
+            <Loader2 size={14} className='animate-spin' />
+          ) : (
+            <RotateCcw size={14} />
+          )}
+          {running ? t('Resetting...') : t('Factory reset')}
+        </Button>
+      )}
       <AlertDialog
         open={open}
         onOpenChange={(value) => !running && setOpen(value)}

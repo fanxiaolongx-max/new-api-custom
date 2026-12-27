@@ -1,5 +1,11 @@
 {
   "translation": {
+    "Deployment flow": "Quy trình triển khai",
+    "Connectivity check": "Kiểm tra kết nối",
+    "Switches, iBMC and OS reachability": "Khả năng truy cập switch, iBMC và OS",
+    "Stage 1 · iBMC": "Giai đoạn 1 · iBMC",
+    "Stage 2 · OS": "Giai đoạn 2 · OS",
+    "Select a device to open its consoles. Addresses are deployment targets unless verified on the device.": "Chọn thiết bị để mở console của nó. Địa chỉ là mục tiêu triển khai cho đến khi được xác minh trên thiết bị.",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

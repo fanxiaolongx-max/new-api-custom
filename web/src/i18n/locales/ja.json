@@ -1,5 +1,11 @@
 {
   "translation": {
+    "Deployment flow": "デプロイの流れ",
+    "Connectivity check": "疎通確認",
+    "Switches, iBMC and OS reachability": "スイッチ・iBMC・OS への到達性",
+    "Stage 1 · iBMC": "ステージ 1 · iBMC",
+    "Stage 2 · OS": "ステージ 2 · OS",
+    "Select a device to open its consoles. Addresses are deployment targets unless verified on the device.": "デバイスを選ぶと右側にコンソールが開きます。アドレスは機器で確認するまでデプロイ目標です。",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

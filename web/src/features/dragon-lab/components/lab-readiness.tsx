@@ -6,6 +6,7 @@ import {
   FileCode2,
   LoaderCircle,
   Server,
+  Square,
   X,
 } from 'lucide-react'
 import { useId } from 'react'
@@ -20,11 +21,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 
-import {
-  WORKBENCH_ACTIONS,
-  type WorkbenchAction,
-  type WorkbenchState,
-} from '../use-workbench-bridge'
+import type { WorkbenchAction, WorkbenchState } from '../use-workbench-bridge'
 import { workbenchTaskActive, workbenchTaskPercent } from '../workbench-task'
 
 const passedColor = 'text-emerald-700 dark:text-emerald-400'
@@ -104,18 +101,121 @@ export function LabReadiness(props: {
     stage2: t('Run stage 2 (OS only)'),
     stop: t('Stop and release terminals'),
   }
-  const icons = {
-    reach: '📡',
-    dryrun: '🧪',
-    selected: '🚀',
-    stage1: '▶',
-    stage2: '▶',
-    stop: '⏹',
-  }
+  // The workbench decides which actions are available; the flow only orders them.
+  const steps: {
+    action: WorkbenchAction
+    title: string
+    detail: string
+    extra?: WorkbenchAction
+  }[] = [
+    {
+      action: 'reach',
+      title: t('Connectivity check'),
+      detail: t('Switches, iBMC and OS reachability'),
+    },
+    {
+      action: 'stage1',
+      title: t('Stage 1 · iBMC'),
+      detail: t('Access VLAN → factory IP → target IP'),
+      extra: 'dryrun',
+    },
+    {
+      action: 'stage2',
+      title: t('Stage 2 · OS'),
+      detail: t('SOL login → dual-NIC Bond4 → LACP'),
+    },
+  ]
+  const actionButton = (
+    action: WorkbenchAction,
+    variant: 'default' | 'outline' | 'ghost'
+  ) => (
+    <Button
+      key={action}
+      size='sm'
+      variant={variant}
+      className={
+        taskAction === action || props.pendingAction === action
+          ? `lab-task-button is-${props.pendingAction === action ? 'queued' : task?.status}`
+          : undefined
+      }
+      disabled={
+        props.pending ||
+        !connected ||
+        props.workbench?.taskAPI === false ||
+        !props.workbench?.buttons[action] ||
+        (active && action !== 'stop')
+      }
+      onClick={() => props.onAction?.(action)}
+      aria-label={labels[action]}
+      aria-describedby={taskAction === action ? feedbackID : undefined}
+      title={
+        taskAction === action
+          ? `${labels[action]} · ${task?.message}`
+          : labels[action]
+      }
+    >
+      {taskAction === action && percent !== null && (
+        <span
+          className='lab-button-fill'
+          aria-hidden
+          style={{ width: `${percent}%` }}
+        />
+      )}
+      <span className='lab-button-content'>
+        <span className='lab-button-label'>
+          {action === 'stop' && <Square size={11} aria-hidden />}
+          {labels[action]}
+        </span>
+        {(taskAction === action || props.pendingAction === action) && (
+          <span
+            className='lab-button-progress'
+            role='progressbar'
+            aria-label={labels[action]}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={
+              taskAction === action && percent !== null
+                ? Math.round(percent)
+                : undefined
+            }
+            aria-valuetext={
+              props.pendingAction === action
+                ? t('Sending request')
+                : `${task ? statuses[task.status] : ''} ${task?.currentTarget || ''}`
+            }
+          >
+            {(props.pendingAction === action || (active && connected)) && (
+              <LoaderCircle
+                size={10}
+                className='lab-progress-spinner'
+                aria-hidden
+              />
+            )}
+            <span>
+              {props.pendingAction === action
+                ? t('Sending request')
+                : (task && statuses[task.status]) || ''}
+            </span>
+            {taskAction === action && (
+              <>
+                {(task?.currentStage || task?.currentTarget) && (
+                  <span className='lab-button-target'>
+                    {[task?.currentStage, task?.currentTarget]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                )}
+                {percent !== null && <strong>{Math.round(percent)}%</strong>}
+              </>
+            )}
+          </span>
+        )}
+      </span>
+    </Button>
+  )
   return (
     <aside className={`lab-readiness ${props.workbench ? 'has-controls' : ''}`}>
-      <div className='lab-section-kicker'>DPI / PRE-DEPLOY</div>
-      <h2>{t('One topology. Every stage.')}</h2>
+      <h2>{t('Deployment flow')}</h2>
       {!props.workbench && (
         <ol className='lab-stages'>
           <li>
@@ -150,11 +250,13 @@ export function LabReadiness(props: {
           {t('Planning labels are not connectivity test results.')}
         </p>
       )}
-      <Button size='sm' disabled={!props.authorized} onClick={props.onTool}>
-        <FileCode2 size={14} />
-        {t('Open script workbench')}
-        <ArrowUpRight size={13} />
-      </Button>
+      {!props.workbench && (
+        <Button size='sm' disabled={!props.authorized} onClick={props.onTool}>
+          <FileCode2 size={14} />
+          {t('Open script workbench')}
+          <ArrowUpRight size={13} />
+        </Button>
+      )}
       {props.authorized &&
         props.newHosts?.map((name) => (
           <div key={name} className='lab-import-prompt' role='status'>
@@ -207,99 +309,36 @@ export function LabReadiness(props: {
               )}
             </p>
           )}
-          <div className='lab-action-grid'>
-            {WORKBENCH_ACTIONS.map((action) => {
-              return (
-                <Button
-                  key={action}
-                  size='sm'
-                  variant={action === 'selected' ? 'default' : 'outline'}
-                  className={
-                    taskAction === action || props.pendingAction === action
-                      ? `lab-task-button is-${props.pendingAction === action ? 'queued' : task?.status}`
-                      : undefined
-                  }
-                  disabled={
-                    props.pending ||
-                    !connected ||
-                    props.workbench?.taskAPI === false ||
-                    !props.workbench?.buttons[action] ||
-                    (active && action !== 'stop')
-                  }
-                  onClick={() => props.onAction?.(action)}
-                  aria-label={labels[action]}
-                  aria-describedby={
-                    taskAction === action ? feedbackID : undefined
-                  }
-                  title={
-                    taskAction === action
-                      ? `${labels[action]} · ${task?.message}`
-                      : labels[action]
-                  }
-                >
-                  {taskAction === action && percent !== null && (
-                    <span
-                      className='lab-button-fill'
-                      aria-hidden
-                      style={{ width: `${percent}%` }}
-                    />
-                  )}
-                  <span className='lab-button-content'>
-                    <span className='lab-button-label'>
-                      <span aria-hidden>{icons[action]}</span> {labels[action]}
-                    </span>
-                    {(taskAction === action ||
-                      props.pendingAction === action) && (
-                      <span
-                        className='lab-button-progress'
-                        role='progressbar'
-                        aria-label={labels[action]}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={
-                          taskAction === action && percent !== null
-                            ? Math.round(percent)
-                            : undefined
-                        }
-                        aria-valuetext={
-                          props.pendingAction === action
-                            ? t('Sending request')
-                            : `${task ? statuses[task.status] : ''} ${task?.currentTarget || ''}`
-                        }
-                      >
-                        {(props.pendingAction === action ||
-                          (active && connected)) && (
-                          <LoaderCircle
-                            size={10}
-                            className='lab-progress-spinner'
-                            aria-hidden
-                          />
-                        )}
-                        <span>
-                          {props.pendingAction === action
-                            ? t('Sending request')
-                            : (task && statuses[task.status]) || ''}
-                        </span>
-                        {taskAction === action && (
-                          <>
-                            {(task?.currentStage || task?.currentTarget) && (
-                              <span className='lab-button-target'>
-                                {[task?.currentStage, task?.currentTarget]
-                                  .filter(Boolean)
-                                  .join(' · ')}
-                              </span>
-                            )}
-                            {percent !== null && (
-                              <strong>{Math.round(percent)}%</strong>
-                            )}
-                          </>
-                        )}
-                      </span>
+          <ol className='lab-flow-steps'>
+            {steps.map((step, index) => (
+              <li
+                key={step.action}
+                className={
+                  taskAction === step.action || taskAction === step.extra
+                    ? `is-${task?.status}`
+                    : undefined
+                }
+              >
+                <span className='lab-flow-number' aria-hidden>
+                  {index + 1}
+                </span>
+                <div className='lab-flow-body'>
+                  <strong>{step.title}</strong>
+                  <p>{step.detail}</p>
+                  <div className='lab-flow-actions'>
+                    {actionButton(
+                      step.action,
+                      index === 1 ? 'default' : 'outline'
                     )}
-                  </span>
-                </Button>
-              )
-            })}
+                    {step.extra && actionButton(step.extra, 'ghost')}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <div className='lab-flow-run'>
+            {actionButton('selected', 'outline')}
+            {actionButton('stop', 'ghost')}
           </div>
           {task && (
             <div

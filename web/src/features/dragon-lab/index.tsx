@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
+  ChevronDown,
   FileCode2,
   LockKeyhole,
   MonitorPlay,
   Pause,
   Play,
   RefreshCw,
+  RotateCcw,
   Settings2,
 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
@@ -23,6 +25,13 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTheme } from '@/context/theme-provider'
 import { getVirtualMachines } from '@/features/dashboard/api'
@@ -32,7 +41,9 @@ import { canAccessDragonLab } from '@/lib/dragon-lab-access'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
+  FACTORY_KEY,
   getLabConfig,
+  getLabFactoryStatus,
   getLabLinkStatus,
   getLabOSNodes,
   LAB_KEY,
@@ -44,6 +55,7 @@ import {
 import { LabFactoryReset } from './components/lab-factory-reset'
 import { LabInfo } from './components/lab-info'
 import { LabNode } from './components/lab-node'
+import { LabNodeCard } from './components/lab-node-card'
 import { LabOSSwitcher } from './components/lab-os-switcher'
 import { LabPortMap } from './components/lab-port-map'
 import { LabReadiness } from './components/lab-readiness'
@@ -60,6 +72,8 @@ const LabSettings = lazy(() => import('./components/lab-settings'))
 // Node-01 is the original openEuler guest described by the saved topology.
 const BASE_NODE = 'Node-01'
 const OS_NODE_KEY = 'dragon-lab-os-node'
+const FOCUS_NODE_KEY = 'dragon-lab-focus-node'
+const DEBIAN_DESKTOP_URL = '/guacamole/#/client/NQBjAHBvc3RncmVzcWw'
 // Parallel stage-2 workers alternate targets; an automatic switch holds this long.
 const FOLLOW_HOLD_MS = 8000
 export function DragonLab() {
@@ -72,7 +86,24 @@ export function DragonLab() {
     hasPermission(state.auth.user, 'dragon_lab', 'desktop')
   )
   const [paused, setPaused] = useState(false)
-  const [compact, setCompact] = useState(true)
+  const [resetOpen, setResetOpen] = useState(false)
+  const [focusNode, setFocusNode] = useState<LabNodeID>(() => {
+    try {
+      const saved = localStorage.getItem(FOCUS_NODE_KEY)
+      return LAB_NODES.find((node) => node.id === saved)?.id ?? 'pc'
+    } catch {
+      return 'pc'
+    }
+  })
+  const selectNode = (id: LabNodeID) => {
+    setFocusNode(id)
+    setExpandedNode(null)
+    try {
+      localStorage.setItem(FOCUS_NODE_KEY, id)
+    } catch {
+      // Remembering the open device is a convenience only.
+    }
+  }
   const [expandedNode, setExpandedNode] = useState<LabNodeID | null>(null)
   const [settings, setSettings] = useState(false)
   const [tool, setTool] = useState(false)
@@ -134,6 +165,14 @@ export function DragonLab() {
     queryFn: getLabLinkStatus,
     enabled: authorized,
     refetchInterval: 10000,
+    retry: false,
+  })
+  // Shares the factory reset dialog's cached sample (it polls once a minute).
+  const factory = useQuery({
+    queryKey: FACTORY_KEY,
+    queryFn: getLabFactoryStatus,
+    enabled: authorized,
+    refetchInterval: 60000,
     retry: false,
   })
   const ibmc = useQuery({
@@ -277,64 +316,83 @@ export function DragonLab() {
     void machines.refetch()
     void ibmc.refetch()
   }
+  const nodeView = (id: LabNodeID) => {
+    const definition = LAB_NODES.find((item) => item.id === id) ?? LAB_NODES[0]
+    const guest = id === 'os' || id === 'ibmc'
+    const vmName = id === 'pc' ? 'win7' : 'openEuler'
+    const machine = ['pc', 'os', 'ibmc'].includes(id)
+      ? machines.data?.find((vm) => vm.name === vmName)
+      : undefined
+    const terminal = authorized
+      ? cardTerminal(
+          workbench.state?.executionTerminals,
+          id,
+          guest ? osName : undefined
+        )
+      : undefined
+    return {
+      definition,
+      guest,
+      machine: guest && instance ? undefined : machine,
+      vmState: guest && instance ? instance.state : machine?.state,
+      terminal,
+      config: authorized
+        ? topology?.nodes.find((item) => item.id === id)
+        : undefined,
+      serialReady: instance
+        ? instance.state === 'running'
+        : Boolean(ibmc.data?.serial),
+    }
+  }
+  const panel = nodeView(focusNode)
+  let factoryLabel: string | undefined
+  if (factory.data?.state === 'factory') {
+    factoryLabel = t('Every node is in factory state')
+  } else if (factory.data?.state === 'modified') {
+    factoryLabel = t('Differs from factory state')
+  }
   return (
     <PublicLayout showMainContainer={false}>
-      <main
-        className={`dragon-lab lab-fit-screen ${compact ? 'is-compact' : ''}`}
-      >
+      <main className='dragon-lab lab-fit-screen lab-v2'>
         <div className='lab-content'>
           <header className='lab-heading'>
-            <div>
-              <div className='lab-eyebrow'>
-                <i />
-                {t('Network engineering / deployment lab')}
-              </div>
+            <div className='lab-title'>
               <h1>
                 Dragon Lab<small>(DPI Pre-Deploy)</small>
               </h1>
-              <p>
-                {t(
-                  'A live topology for your deployment rehearsal. Real consoles, clear port labels, and a separate management plane.'
-                )}
-              </p>
+              <ul className='lab-chips' aria-label={t('Lab overview')}>
+                <li>
+                  <i
+                    className={`lab-state-dot ${running > 0 ? 'is-up' : 'is-idle'}`}
+                    aria-hidden
+                  />
+                  {authorized && machines.data
+                    ? `${running + instances.filter((item) => item.state === 'running').length}/${2 + instances.length}`
+                    : '—'}{' '}
+                  {t('Lab VMs running')}
+                </li>
+                <li>
+                  {String(5 + 2 * instances.length).padStart(2, '0')}{' '}
+                  {t('Topology nodes')}
+                </li>
+                <li>
+                  {authorized && config.data
+                    ? String(
+                        bound +
+                          instances.reduce(
+                            (n, item) =>
+                              n +
+                              item.nodes.filter((node) => node.console_id > 0)
+                                .length,
+                            0
+                          )
+                      ).padStart(2, '0')
+                    : '—'}{' '}
+                  {t('Remote consoles bound')}
+                </li>
+              </ul>
             </div>
             <div className='lab-toolbar'>
-              {authorized && desktopAccess && (
-                <Button
-                  size='sm'
-                  variant='outline'
-                  nativeButton={false}
-                  render={
-                    <a
-                      href='/guacamole/#/client/NQBjAHBvc3RncmVzcWw'
-                      target='_blank'
-                      rel='noreferrer'
-                    />
-                  }
-                >
-                  <MonitorPlay size={14} />
-                  {t('Debian desktop')}
-                </Button>
-              )}
-              <Button
-                size='sm'
-                variant='outline'
-                disabled={!authorized || !config.data}
-                onClick={() => setSettings(true)}
-              >
-                <Settings2 size={14} />
-                {t('Configure topology')}
-              </Button>
-              <Button
-                size='sm'
-                variant='outline'
-                disabled={!authorized}
-                onClick={() => setPaused((value) => !value)}
-              >
-                {paused ? <Play size={14} /> : <Pause size={14} />}{' '}
-                {paused ? t('Resume live views') : t('Pause live views')}
-              </Button>
-              <LabFactoryReset disabled={!authorized} nodes={nodeNames} />
               <Button
                 size='sm'
                 disabled={!authorized || !config.data}
@@ -343,7 +401,65 @@ export function DragonLab() {
                 <FileCode2 size={14} />
                 {t('Script workbench')}
               </Button>
-              <LabInfo onCompact={setCompact} />
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  disabled={!authorized}
+                  render={<Button size='sm' variant='outline' />}
+                >
+                  {t('More')}
+                  <ChevronDown size={13} aria-hidden />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align='end' className='w-56'>
+                  {desktopAccess && (
+                    <DropdownMenuItem
+                      onClick={() =>
+                        window.open(DEBIAN_DESKTOP_URL, '_blank', 'noreferrer')
+                      }
+                    >
+                      <MonitorPlay />
+                      {t('Debian desktop')}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem
+                    disabled={!config.data}
+                    onClick={() => setSettings(true)}
+                  >
+                    <Settings2 />
+                    {t('Configure topology')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => setPaused((value) => !value)}
+                  >
+                    {paused ? <Play /> : <Pause />}
+                    {paused ? t('Resume live views') : t('Pause live views')}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant='destructive'
+                    onClick={() => setResetOpen(true)}
+                  >
+                    <RotateCcw />
+                    <span className='flex flex-col'>
+                      {t('Factory reset')}…
+                      {factoryLabel && (
+                        <small className='text-muted-foreground text-xs'>
+                          {factoryLabel}
+                        </small>
+                      )}
+                    </span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button
+                size='sm'
+                variant='ghost'
+                disabled={!authorized}
+                onClick={refresh}
+                aria-label={t('Refresh lab status')}
+              >
+                <RefreshCw size={13} />
+              </Button>
+              <LabInfo onCompact={() => {}} />
             </div>
           </header>
           {!authorized && (
@@ -375,228 +491,175 @@ export function DragonLab() {
               </Button>
             </div>
           )}
-          <section
-            className='lab-overview-strip'
-            aria-label={t('Lab overview')}
-          >
-            <div className='lab-summary'>
-              <div>
-                <strong>
-                  {String(5 + 2 * instances.length).padStart(2, '0')}
-                </strong>
-                <span>{t('Topology nodes')}</span>
-              </div>
-              <div>
-                <strong>
-                  {authorized && config.data
-                    ? String(
-                        bound +
-                          instances.reduce(
-                            (n, item) =>
-                              n +
-                              item.nodes.filter((node) => node.console_id > 0)
-                                .length,
-                            0
-                          )
-                      ).padStart(2, '0')
-                    : '—'}
-                </strong>
-                <span>{t('Remote consoles bound')}</span>
-              </div>
-              <div>
-                <strong>
-                  {authorized && machines.data
-                    ? `${running + instances.filter((item) => item.state === 'running').length}/${2 + instances.length}`
-                    : '—'}
-                </strong>
-                <span>{t('Lab VMs running')}</span>
-              </div>
-              <div>
-                <strong>02</strong>
-                <span>{t('Deployment stages')}</span>
-              </div>
-            </div>
-            <div className='lab-legend'>
-              <span>
-                <i />
-                {t('Management')}
-              </span>
-              <span>
-                <i className='business' />
-                {t('Business / LACP')}
-              </span>
-              <span>
-                <i className='sol' />
-                SOL
-              </span>
-              <span>
-                <i className='planned' />
-                {t('Planned link')}
-              </span>
-            </div>
-          </section>
-          <Tabs value={tab} onValueChange={setTab} className='lab-body-tabs'>
-            <div className='lab-tabs-bar'>
-              <TabsList variant='line'>
-                <TabsTrigger value='topology'>{t('Live topology')}</TabsTrigger>
-                <TabsTrigger
-                  value='ports'
-                  disabled={!authorized || !config.data}
-                >
-                  {t('Port map')}
-                </TabsTrigger>
-              </TabsList>
-              <div className='flex items-center gap-3'>
-                <span className='lab-tabs-note'>
-                  {t(
-                    'Addresses are deployment targets unless verified on the device.'
-                  )}
-                </span>
-                <Button
-                  size='sm'
-                  variant='ghost'
-                  disabled={!authorized}
-                  onClick={refresh}
-                  aria-label={t('Refresh lab status')}
-                >
-                  <RefreshCw size={13} />
-                </Button>
-              </div>
-            </div>
-            <TabsContent value='topology'>
-              <div className='lab-topology-shell'>
-                <div className='lab-canvas'>
-                  <LabWiring
-                    config={authorized ? topology : undefined}
-                    instanceStatus={instance?.status}
-                    status={authorized ? linkStatus.data : undefined}
-                    authorized={authorized}
-                    selected={selected}
-                    onSelect={(id) => {
-                      if (authorized) setSelected(id)
-                    }}
-                    onEdit={() => setSettings(true)}
-                  />
-                  {LAB_NODES.map((node) => {
-                    const vmName = node.id === 'pc' ? 'win7' : 'openEuler'
-                    const machine = ['pc', 'os', 'ibmc'].includes(node.id)
-                      ? machines.data?.find((vm) => vm.name === vmName)
-                      : undefined
-                    const guest = node.id === 'os' || node.id === 'ibmc'
-                    return (
-                      <LabNode
-                        key={
-                          guest
-                            ? node.id + (instance?.name ?? BASE_NODE)
-                            : node.id
-                        }
-                        definition={node}
-                        instanceName={guest ? osName : undefined}
-                        instanceState={guest ? instance?.state : undefined}
-                        osPicker={
-                          node.id === 'os' &&
-                          instances.length > 0 && (
-                            <LabOSSwitcher
-                              names={nodeNames}
-                              current={instance?.name ?? BASE_NODE}
-                              onChange={switchNode}
-                            />
-                          )
-                        }
-                        slide={
-                          guest && instances.length > 0 ? slide : undefined
-                        }
-                        config={
-                          authorized
-                            ? topology?.nodes.find(
-                                (item) => item.id === node.id
-                              )
-                            : undefined
-                        }
-                        execution={
-                          authorized && config.data?.workbench_url
-                            ? {
-                                target: guest
-                                  ? (cardTerminal(
-                                      workbench.state?.executionTerminals,
-                                      node.id,
-                                      osName
-                                    )?.host ??
-                                    workbench.state?.task?.currentTarget)
-                                  : undefined,
-                                active: workbenchTaskActive(
-                                  workbench.state?.task
-                                ),
-                                terminal: cardTerminal(
-                                  workbench.state?.executionTerminals,
-                                  node.id,
-                                  guest ? osName : undefined
-                                ),
-                                connected: workbench.connected,
-                                available:
-                                  workbench.state?.terminalAPI === true,
-                              }
-                            : undefined
-                        }
-                        machine={guest && instance ? undefined : machine}
-                        authorized={authorized}
-                        paused={paused}
-                        expanded={expandedNode === node.id}
-                        onExpandedChange={(expanded) =>
-                          setExpandedNode(expanded ? node.id : null)
-                        }
-                        serialReady={
-                          instance
-                            ? instance.state === 'running'
-                            : Boolean(ibmc.data?.serial)
-                        }
-                        serialNode={instance?.name}
-                        onConfigure={() => setSettings(true)}
-                      />
-                    )
-                  })}
-                  <LabReadiness
-                    authorized={authorized}
-                    onTool={openTool}
-                    workbench={workbench.state}
-                    onAction={workbench.run}
-                    pending={workbench.pending}
-                    connected={workbench.connected}
-                    pendingAction={workbench.pendingAction}
-                    actionError={workbench.error}
-                    scope={workbenchHosts
-                      ?.filter((host) => host.enabled)
-                      .map((host) => host.hostname)}
-                    newHosts={unimported
-                      .filter((item) => !dismissed.includes(item.name))
-                      .map((item) => item.name)}
-                    onImport={(name) => {
-                      const item = instances.find((i) => i.name === name)
-                      if (item) void importHost(item)
-                    }}
-                    onDismiss={(name) =>
-                      setDismissed((list) => [...list, name])
-                    }
-                    removable={taskBusy ? [] : removable}
-                    onRemove={setRemoving}
-                  />
+          <div className='lab-workspace'>
+            <LabReadiness
+              authorized={authorized}
+              onTool={openTool}
+              workbench={workbench.state}
+              onAction={workbench.run}
+              pending={workbench.pending}
+              connected={workbench.connected}
+              pendingAction={workbench.pendingAction}
+              actionError={workbench.error}
+              scope={workbenchHosts
+                ?.filter((host) => host.enabled)
+                .map((host) => host.hostname)}
+              newHosts={unimported
+                .filter((item) => !dismissed.includes(item.name))
+                .map((item) => item.name)}
+              onImport={(name) => {
+                const item = instances.find((i) => i.name === name)
+                if (item) void importHost(item)
+              }}
+              onDismiss={(name) => setDismissed((list) => [...list, name])}
+              removable={taskBusy ? [] : removable}
+              onRemove={setRemoving}
+            />
+            <Tabs value={tab} onValueChange={setTab} className='lab-stage'>
+              <div className='lab-tabs-bar'>
+                <TabsList variant='line'>
+                  <TabsTrigger value='topology'>
+                    {t('Live topology')}
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value='ports'
+                    disabled={!authorized || !config.data}
+                  >
+                    {t('Port map')}
+                  </TabsTrigger>
+                </TabsList>
+                <div className='lab-legend'>
+                  <span>
+                    <i />
+                    {t('Management')}
+                  </span>
+                  <span>
+                    <i className='business' />
+                    {t('Business / LACP')}
+                  </span>
+                  <span>
+                    <i className='sol' />
+                    SOL
+                  </span>
+                  <span>
+                    <i className='planned' />
+                    {t('Planned link')}
+                  </span>
                 </div>
               </div>
-            </TabsContent>
-            <TabsContent value='ports'>
-              {authorized && config.data && (
-                <LabPortMap
-                  config={topology ?? config.data}
-                  onSelect={(id) => {
-                    setSelected(id)
-                    setTab('topology')
-                  }}
-                />
-              )}
-            </TabsContent>
-          </Tabs>
+              <TabsContent value='topology'>
+                <div className='lab-topology-shell'>
+                  <div className='lab-canvas'>
+                    <LabWiring
+                      config={authorized ? topology : undefined}
+                      instanceStatus={instance?.status}
+                      status={authorized ? linkStatus.data : undefined}
+                      authorized={authorized}
+                      selected={selected}
+                      onSelect={(id) => {
+                        if (authorized) setSelected(id)
+                      }}
+                      onEdit={() => setSettings(true)}
+                    />
+                    {LAB_NODES.map((node) => {
+                      const view = nodeView(node.id)
+                      return (
+                        <LabNodeCard
+                          key={node.id}
+                          definition={node}
+                          config={view.config}
+                          vmState={view.vmState}
+                          instanceName={
+                            view.guest && instances.length > 0
+                              ? osName
+                              : undefined
+                          }
+                          authorized={authorized}
+                          paused={paused}
+                          serialReady={view.serialReady}
+                          executing={view.terminal?.status === 'running'}
+                          selected={focusNode === node.id}
+                          onSelect={() => selectNode(node.id)}
+                        />
+                      )
+                    })}
+                  </div>
+                </div>
+                <p className='lab-tabs-note'>
+                  {t(
+                    'Select a device to open its consoles. Addresses are deployment targets unless verified on the device.'
+                  )}
+                </p>
+              </TabsContent>
+              <TabsContent value='ports'>
+                {authorized && config.data && (
+                  <LabPortMap
+                    config={topology ?? config.data}
+                    onSelect={(id) => {
+                      setSelected(id)
+                      setTab('topology')
+                    }}
+                  />
+                )}
+              </TabsContent>
+            </Tabs>
+            <div className='lab-drawer'>
+              <LabNode
+                key={
+                  panel.guest
+                    ? focusNode + (instance?.name ?? BASE_NODE)
+                    : focusNode
+                }
+                definition={panel.definition}
+                instanceName={panel.guest ? osName : undefined}
+                instanceState={panel.guest ? instance?.state : undefined}
+                osPicker={
+                  panel.guest &&
+                  instances.length > 0 && (
+                    <LabOSSwitcher
+                      names={nodeNames}
+                      current={instance?.name ?? BASE_NODE}
+                      onChange={switchNode}
+                    />
+                  )
+                }
+                slide={panel.guest && instances.length > 0 ? slide : undefined}
+                config={panel.config}
+                execution={
+                  authorized && config.data?.workbench_url
+                    ? {
+                        target: panel.guest
+                          ? (panel.terminal?.host ??
+                            workbench.state?.task?.currentTarget)
+                          : undefined,
+                        active: workbenchTaskActive(workbench.state?.task),
+                        terminal: panel.terminal,
+                        connected: workbench.connected,
+                        available: workbench.state?.terminalAPI === true,
+                      }
+                    : undefined
+                }
+                machine={panel.machine}
+                authorized={authorized}
+                paused={paused}
+                expanded={expandedNode === focusNode}
+                onExpandedChange={(expanded) =>
+                  setExpandedNode(expanded ? focusNode : null)
+                }
+                serialReady={panel.serialReady}
+                serialNode={instance?.name}
+                onConfigure={() => setSettings(true)}
+              />
+            </div>
+          </div>
         </div>
       </main>
+      <LabFactoryReset
+        disabled={!authorized}
+        nodes={nodeNames}
+        open={resetOpen}
+        onOpenChange={setResetOpen}
+      />
       {authorized && settings && config.data && (
         <Suspense fallback={null}>
           <LabSettings

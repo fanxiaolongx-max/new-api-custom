@@ -1,12 +1,13 @@
 import type { LabLinkID, LabNodeID } from './api'
 
 /** Canvas units: cards, wires, labels and port dots share this coordinate space. */
-export const CANVAS_WIDTH = 1440
-export const CANVAS_HEIGHT = 1000
+export const CANVAS_WIDTH = 880
+export const CANVAS_HEIGHT = 560
 
 /**
  * M-LAG management plane: PC → EOR → SW1 + SW2, every iBMC cabled to both
- * management TORs. The business switch and OS sit on the bottom row.
+ * management TORs. The business switch and OS sit on the bottom row. Cards are
+ * small summaries; the selected device's consoles open in the side panel.
  */
 export const LAB_NODES: {
   id: LabNodeID
@@ -21,54 +22,50 @@ export const LAB_NODES: {
     title: 'Operations & installation PC',
     subtitle: 'win7 · .bat / .ps1',
     kind: 'physical',
-    box: [0, 0, 330, 380],
+    box: [0, 246, 150, 68],
   },
   {
     id: 'eor',
     title: 'EOR · aggregation switch',
     subtitle: 'eNSP · S5700 · pass-through',
     kind: 'physical',
-    box: [450, 200, 190, 260],
+    box: [210, 246, 130, 68],
   },
   {
     id: 'sw1',
     title: 'SW1 · management switch',
     subtitle: 'eNSP · S5700-LSW1 · VRP',
     kind: 'physical',
-    box: [750, 0, 280, 290],
+    box: [420, 98, 150, 68],
   },
   {
     id: 'swm2',
     title: 'SW2 · management switch',
     subtitle: 'eNSP · S5700 · M-LAG peer',
     kind: 'physical',
-    box: [750, 350, 280, 290],
+    box: [420, 298, 150, 68],
   },
   {
     id: 'ibmc',
     title: 'iBMC · management plane',
     subtitle: '{{name}} · SSH simulator → SOL → OS',
     kind: 'simulated',
-    box: [1150, 0, 290, 300],
+    box: [690, 198, 190, 68],
   },
   {
     id: 'sw2',
     title: 'SW3 · business switch',
     subtitle: 'eNSP · S5700 · LACP',
     kind: 'physical',
-    box: [750, 720, 280, 280],
+    box: [420, 466, 150, 68],
   },
   {
     id: 'os',
     title: 'TaiShan OS · openEuler',
     subtitle: '{{name}} · Bond4 · 2 × 10G target',
     kind: 'physical',
-    box: [1150, 700, 290, 300],
+    box: [690, 466, 190, 68],
   },
-]
-/** The workbench panel below the PC card, in canvas units. */
-export const READINESS_BOX: [number, number, number, number] = [
-  0, 420, 390, 580,
 ]
 export const LAB_LINKS: {
   id: LabLinkID
@@ -86,118 +83,118 @@ export const LAB_LINKS: {
     id: 'pc-eor',
     between: ['pc', 'eor'],
     ends: [
-      [330, 230],
-      [450, 230],
+      [150, 280],
+      [210, 280],
     ],
     title: 'Management access',
     kind: 'management',
-    path: 'M330 230 H450',
-    x: 390,
-    y: 230,
+    path: 'M150 280 H210',
+    x: 180,
+    y: 226,
   },
   {
     id: 'pc-sw1',
     between: ['eor', 'sw1'],
     ends: [
-      [640, 280],
-      [750, 145],
+      [340, 270],
+      [420, 132],
     ],
     title: 'Uplink to SW1',
     kind: 'management',
-    path: 'M640 280 H695 V145 H750',
-    x: 695,
-    y: 195,
+    path: 'M340 270 H380 V132 H420',
+    x: 380,
+    y: 196,
   },
   {
     id: 'pc-swm2',
     between: ['eor', 'swm2'],
     ends: [
-      [640, 380],
-      [750, 495],
+      [340, 290],
+      [420, 332],
     ],
     title: 'Uplink to SW2',
     kind: 'management',
-    path: 'M640 380 H695 V495 H750',
-    x: 695,
-    y: 450,
+    path: 'M340 290 H380 V332 H420',
+    x: 380,
+    y: 322,
   },
   {
     id: 'sw1-ibmc',
     between: ['sw1', 'ibmc'],
     ends: [
-      [1030, 145],
-      [1150, 145],
+      [570, 132],
+      [690, 222],
     ],
     title: 'Access VLAN',
     kind: 'management',
-    path: 'M1030 145 H1150',
-    x: 1090,
-    y: 145,
+    path: 'M570 132 H630 V222 H690',
+    x: 630,
+    y: 160,
   },
   {
     id: 'swm2-ibmc',
     between: ['swm2', 'ibmc'],
     ends: [
-      [1030, 495],
-      [1150, 250],
+      [570, 332],
+      [690, 242],
     ],
     title: 'SW2 Access VLAN',
     kind: 'management',
-    path: 'M1030 495 H1090 V250 H1150',
-    x: 1090,
-    y: 400,
+    path: 'M570 332 H630 V242 H690',
+    x: 630,
+    y: 304,
   },
   {
     id: 'pc-sw2',
     between: ['pc', 'sw2'],
     ends: [
-      [330, 345],
-      [750, 860],
+      [75, 314],
+      [420, 500],
     ],
     title: 'Installation network',
     kind: 'business',
-    path: 'M330 345 H410 V860 H750',
-    x: 580,
-    y: 860,
+    path: 'M75 314 V500 H420',
+    x: 250,
+    y: 500,
   },
   {
     id: 'sw2-os-a',
     between: ['sw2', 'os'],
     ends: [
-      [1030, 830],
-      [1150, 830],
+      [570, 488],
+      [690, 488],
     ],
     title: 'LACP member A',
     kind: 'business',
-    path: 'M1030 830 H1150',
-    x: 1090,
-    y: 830,
+    path: 'M570 488 H690',
+    x: 630,
+    y: 470,
   },
   {
     id: 'sw2-os-b',
     between: ['sw2', 'os'],
     ends: [
-      [1030, 920],
-      [1150, 920],
+      [570, 512],
+      [690, 512],
     ],
     title: 'LACP member B',
     kind: 'business',
-    path: 'M1030 920 H1150',
-    x: 1090,
-    y: 920,
+    path: 'M570 512 H690',
+    x: 630,
+    y: 532,
   },
   {
     id: 'ibmc-os',
     between: ['ibmc', 'os'],
     ends: [
-      [1295, 300],
-      [1295, 700],
+      [785, 266],
+      [785, 466],
     ],
     title: 'Serial over LAN',
     kind: 'sol',
-    path: 'M1295 300 V700',
-    x: 1295,
-    y: 500,
+    path: 'M785 266 V466',
+    x: 785,
+    y: 366,
   },
 ]
 export const STATE_KEYS: Record<string, string> = {

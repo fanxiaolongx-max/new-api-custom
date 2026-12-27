@@ -15,12 +15,19 @@ const mocks = vi.hoisted(() => ({
   getLabTool: vi.fn(),
   getVirtualMachines: vi.fn(),
   getIBMC: vi.fn(),
+  getLabLinkStatus: vi.fn(),
+  getLabOSNodes: vi.fn(),
+  getLabFactoryStatus: vi.fn(),
 }))
 vi.mock('../api', async () => ({
   ...(await vi.importActual('../api')),
   getLabConfig: mocks.getLabConfig,
   saveLabConfig: mocks.saveLabConfig,
   getLabTool: mocks.getLabTool,
+  // Unmocked lab requests fail with 401 in tests, which signs the user out.
+  getLabLinkStatus: mocks.getLabLinkStatus,
+  getLabOSNodes: mocks.getLabOSNodes,
+  getLabFactoryStatus: mocks.getLabFactoryStatus,
 }))
 vi.mock('@/features/dashboard/api', () => ({
   getVirtualMachines: mocks.getVirtualMachines,
@@ -130,7 +137,25 @@ beforeEach(() => {
     ],
   })
   mocks.getIBMC.mockResolvedValue({ serial: true })
+  mocks.getLabLinkStatus.mockResolvedValue({
+    updated: 0,
+    stale: true,
+    endpoints: {},
+    links: {},
+  })
+  mocks.getLabOSNodes.mockResolvedValue([])
+  mocks.getLabFactoryStatus.mockResolvedValue({ state: 'factory' })
+  localStorage.clear()
 })
+// Device actions live in the header's More menu.
+async function menuItem(name: string | RegExp) {
+  await userEvent.click(screen.getByRole('button', { name: 'More' }))
+  return screen.findByRole('menuitem', { name })
+}
+// The device card on the topology; its consoles open in the side panel.
+function card(name: string) {
+  return screen.getByRole('button', { name: new RegExp(`^${name}`) })
+}
 afterEach(() => useAuthStore.getState().auth.reset())
 describe('Dragon Lab topology', () => {
   test('unprivileged visitors see no addresses or live consoles and make no private requests', async () => {
@@ -140,77 +165,83 @@ describe('Dragon Lab topology', () => {
     expect(document.querySelectorAll('iframe')).toHaveLength(0)
     expect(mocks.getLabConfig).not.toHaveBeenCalled()
     expect(mocks.getVirtualMachines).not.toHaveBeenCalled()
-    expect(
-      screen.getByRole('button', { name: 'Configure topology' })
-    ).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'More' })).toBeDisabled()
     client.clear()
   })
   test('delegated administrator can configure the lab and load its live consoles without becoming Root', async () => {
     const { client } = setup(10, true)
-    await screen.findByText('62.2.90.164')
-    expect(
-      screen.getByRole('button', { name: 'Configure topology' })
-    ).toBeEnabled()
+    await screen.findAllByText('62.2.90.164')
+    expect(await menuItem('Configure topology')).not.toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+    await userEvent.keyboard('{Escape}')
     await waitFor(() =>
       expect(
         document.querySelectorAll('iframe.lab-console-frame')
-      ).toHaveLength(3)
+      ).toHaveLength(1)
     )
     expect(useAuthStore.getState().auth.user?.role).toBe(10)
     client.clear()
   })
   test('a delegated user sees the Debian desktop shortcut only with its separate permission', async () => {
     const first = setup(10, true)
-    await screen.findByText('62.2.90.164')
-    expect(screen.queryByRole('button', { name: 'Debian desktop' })).toBeNull()
+    await screen.findAllByText('62.2.90.164')
+    await menuItem('Configure topology')
+    expect(
+      screen.queryByRole('menuitem', { name: 'Debian desktop' })
+    ).toBeNull()
     first.unmount()
     first.client.clear()
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
     const second = setup(10, true, true)
-    const desktop = await screen.findByRole('button', {
-      name: 'Debian desktop',
-    })
-    expect(desktop).toHaveAttribute(
-      'href',
-      '/guacamole/#/client/NQBjAHBvc3RncmVzcWw'
+    await screen.findAllByText('62.2.90.164')
+    await userEvent.click(await menuItem('Debian desktop'))
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      '/guacamole/#/client/NQBjAHBvc3RncmVzcWw',
+      '_blank',
+      'noreferrer'
     )
-    expect(desktop).toHaveAttribute('target', '_blank')
+    open.mockRestore()
     second.client.clear()
   })
   test('administrator sees all bound consoles automatically and pending SW2 is not shown as online', async () => {
     const { client } = setup()
-    await screen.findByText('62.2.90.164')
-    await waitFor(() =>
-      expect(
-        document.querySelectorAll('iframe.lab-console-frame')
-      ).toHaveLength(3)
+    await screen.findAllByText('62.2.90.164')
+    expect(card('Operations & installation PC')).toHaveAttribute(
+      'aria-pressed',
+      'true'
     )
+    await screen.findByTitle('Device console: Operations & installation PC')
+    await userEvent.click(card('TaiShan OS'))
+    expect(localStorage.getItem('dragon-lab-focus-node')).toBe('os')
+    await screen.findByTitle('Device console: TaiShan OS · openEuler')
+    expect(
+      screen.queryByTitle('Device console: Operations & installation PC')
+    ).toBeNull()
+    await userEvent.click(card('iBMC'))
     expect(
       await screen.findByLabelText('Existing COM1 console')
     ).toBeInTheDocument()
+    await userEvent.click(card('SW3 · business switch'))
     const pending = screen.getByRole('article', {
-      name: 'SW2 · business switch',
+      name: 'SW3 · business switch',
     })
     expect(within(pending).getByText('Awaiting setup')).toBeInTheDocument()
-    expect(within(pending).queryByRole('iframe')).not.toBeInTheDocument()
+    expect(pending.querySelector('iframe')).toBeNull()
     client.clear()
   })
   test('pausing live views disconnects all embedded consoles without sending VM power commands', async () => {
     const { client } = setup()
-    await screen.findByText('62.2.90.164')
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Pause live views' })
-    )
+    await screen.findAllByText('62.2.90.164')
+    await screen.findByTitle('Device console: Operations & installation PC')
+    await userEvent.click(await menuItem('Pause live views'))
     expect(document.querySelectorAll('iframe')).toHaveLength(0)
-    expect(
-      screen.queryByLabelText('Existing COM1 console')
-    ).not.toBeInTheDocument()
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Resume live views' })
-    )
+    await userEvent.click(await menuItem('Resume live views'))
     await waitFor(() =>
       expect(
         document.querySelectorAll('iframe.lab-console-frame')
-      ).toHaveLength(3)
+      ).toHaveLength(1)
     )
     client.clear()
   })
@@ -237,7 +268,7 @@ describe('Dragon Lab topology', () => {
       })
     ).toHaveAttribute('aria-expanded', 'true')
     expect(document.querySelectorAll('iframe.lab-console-frame')).toHaveLength(
-      3
+      1
     )
     await userEvent.click(
       within(floating).getByRole('button', { name: 'Close' })
@@ -250,6 +281,15 @@ describe('Dragon Lab topology', () => {
     expect(expand).toHaveAttribute('aria-expanded', 'false')
     client.clear()
   })
+  test('factory reset opens from the More menu and reports the factory state', async () => {
+    const { client } = setup()
+    await screen.findAllByText('62.2.90.164')
+    const item = await menuItem(/^Factory reset/)
+    expect(item).toHaveTextContent('Every node is in factory state')
+    await userEvent.click(item)
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+    client.clear()
+  })
   test('configuration failure shows recovery guidance without creating live sessions', async () => {
     mocks.getLabConfig.mockRejectedValueOnce(new Error('unavailable'))
     const { client } = setup()
@@ -257,9 +297,11 @@ describe('Dragon Lab topology', () => {
       'Some lab data is unavailable'
     )
     expect(document.querySelectorAll('iframe')).toHaveLength(0)
-    expect(
-      screen.getByRole('button', { name: 'Configure topology' })
-    ).toBeDisabled()
+    expect(await menuItem('Configure topology')).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+    await userEvent.keyboard('{Escape}')
     expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled()
     client.clear()
   })
@@ -272,25 +314,32 @@ describe('Dragon Lab topology', () => {
       ],
     })
     const { client } = setup()
-    await screen.findByText('62.2.90.164')
-    await waitFor(() =>
+    await screen.findAllByText('62.2.90.164')
+    for (const name of ['Operations & installation PC', 'TaiShan OS', 'iBMC']) {
+      await userEvent.click(card(name))
       expect(
-        screen.getAllByText(
+        await screen.findByText(
           'Virtual machine is not running. Start it before opening the console.'
         )
-      ).toHaveLength(3)
-    )
-    expect(document.querySelectorAll('iframe.lab-console-frame')).toHaveLength(
-      1
-    )
+      ).toBeInTheDocument()
+      expect(
+        document.querySelectorAll('iframe.lab-console-frame')
+      ).toHaveLength(0)
+    }
     expect(
       screen.queryByLabelText('Existing COM1 console')
     ).not.toBeInTheDocument()
+    await userEvent.click(card('SW1'))
+    await waitFor(() =>
+      expect(
+        document.querySelectorAll('iframe.lab-console-frame')
+      ).toHaveLength(1)
+    )
     client.clear()
   })
   test('link selection exposes both port names and addresses', async () => {
     const { client } = setup()
-    await screen.findByText('62.2.90.164')
+    await screen.findAllByText('62.2.90.164')
     await userEvent.click(
       screen.getByRole('button', { name: 'Link details: LACP member A' })
     )
@@ -307,7 +356,7 @@ describe('Dragon Lab topology', () => {
   })
   test('script tool uses a sandbox without access to the parent application origin', async () => {
     const { client } = setup()
-    await screen.findByText('62.2.90.164')
+    await screen.findAllByText('62.2.90.164')
     await userEvent.click(
       screen.getByRole('button', { name: 'Script workbench' })
     )
@@ -323,10 +372,8 @@ describe('Dragon Lab topology', () => {
   })
   test('saved plan edits change only the submitted draft and keep original configuration intact', async () => {
     const { client } = setup()
-    await screen.findByText('62.2.90.164')
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Configure topology' })
-    )
+    await screen.findAllByText('62.2.90.164')
+    await userEvent.click(await menuItem('Configure topology'))
     const field = (
       await screen.findAllByLabelText('Planned address', {}, { timeout: 5000 })
     )[0]
@@ -359,6 +406,8 @@ test('iBMC management and OS serial are separate interactive tabs and expansion 
     ),
   })
   const { client } = setup()
+  await screen.findAllByText('62.2.90.164')
+  await userEvent.click(screen.getByRole('button', { name: /^iBMC/ }))
   const frame = await screen.findByTitle(
     'Device console: iBMC · management plane'
   )

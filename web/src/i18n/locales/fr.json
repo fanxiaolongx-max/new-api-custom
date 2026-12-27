@@ -1,5 +1,11 @@
 {
   "translation": {
+    "Deployment flow": "Déroulé du déploiement",
+    "Connectivity check": "Test de connectivité",
+    "Switches, iBMC and OS reachability": "Accessibilité des commutateurs, iBMC et OS",
+    "Stage 1 · iBMC": "Étape 1 · iBMC",
+    "Stage 2 · OS": "Étape 2 · OS",
+    "Select a device to open its consoles. Addresses are deployment targets unless verified on the device.": "Sélectionnez un appareil pour ouvrir ses consoles. Les adresses sont des cibles de déploiement tant qu'elles ne sont pas vérifiées sur l'appareil.",
     "360": "360",
     "1000": "1000",
     "10000": "10000",
